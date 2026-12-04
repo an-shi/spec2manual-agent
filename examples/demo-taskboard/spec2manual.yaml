@@ -1,0 +1,54 @@
+version: 1
+
+project:
+  name: 云舟任务台（Standalone Demo）
+  prd: docs/PRD.md
+  source_dir: .
+  operation_path: operation_path.yaml
+  seed_plan: seed_rules.yaml
+  description: 零依赖 Web + SQLite 演示项目
+
+target:
+  name: taskboard-demo
+  type: web
+  source_dir: .
+  cwd: .
+  start_command: "{python} app.py --port {port} --db data/app.db"
+  health_path: /health
+  base_url: "http://127.0.0.1:{port}"
+  startup_timeout_s: 40
+  env:
+    PYTHONUTF8: "1"
+    PYTHONIOENCODING: "utf-8"
+
+database:
+  enabled: true
+  dsn: "sqlite:///data/app.db"
+  environment: test
+  allow_writes: true
+  # 隔离 Demo：显式预确认；真实项目请保留 require_confirmation=true 并在 CLI 确认。
+  require_confirmation: false
+  confirmed_test_database: true
+  allowed_sqlite_roots: ["."]
+  seed_plan: seed_rules.yaml
+  snapshot_mode: snapshot
+  cleanup_on_finish: true
+
+llm:
+  offline_mode: true
+
+screenshot:
+  backend: native
+
+automation:
+  headless: true
+  step_retries: 1
+  continue_on_error: true
+
+workflow:
+  runs_dir: "../../runs/demo-standalone"
+  cleanup_on_finish: true
+  seed: 20261204
+
+output:
+  formats: ["md", "docx"]

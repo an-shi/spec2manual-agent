@@ -1,0 +1,58 @@
+version: 1
+seed: 20261204
+prefix: QA
+tables:
+  users:
+    alias: qa_user
+    count: 1
+    columns:
+      username:
+        generator: constant
+        value: qa_auto
+      password:
+        generator: constant
+        value: demo123
+      display_name:
+        generator: constant
+        value: 验收专员
+      role:
+        generator: constant
+        value: member
+  projects:
+    alias: qa_project
+    count: 1
+    columns:
+      name:
+        generator: constant
+        value: 客户成功交付项目
+      description:
+        generator: constant
+        value: 用于演示任务创建、检索与完成闭环的验收项目
+      owner_id:
+        generator: reference
+        alias: qa_user
+        column: id
+  tasks:
+    alias: qa_task
+    count: 2
+    columns:
+      project_id:
+        generator: reference
+        alias: qa_project
+        column: id
+      title:
+        generator: pattern
+        value: 历史验收任务-{seq}
+      description:
+        generator: constant
+        value: 由内置造数模块生成的历史测试任务，用于验证列表与筛选。
+      assignee_id:
+        generator: reference
+        alias: qa_user
+        column: id
+      priority:
+        generator: choice
+        values: [medium, low]
+      status:
+        generator: constant
+        value: todo

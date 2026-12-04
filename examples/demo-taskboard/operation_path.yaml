@@ -1,0 +1,170 @@
+version: 1
+name: 云舟任务台核心业务闭环
+description: 登录 → 看板 → 新建任务 → 检索 → 完成任务，覆盖 Demo PRD 的五个功能点。
+start_url: "{{ base_url }}/"
+generated_by: manual
+steps:
+  - id: open-login
+    title: 打开系统登录页
+    action: goto
+    url: "{{ base_url }}/"
+    feature: 登录系统
+    focus_selector: "[data-testid=login-card]"
+    description: 访问测试环境入口，确认登录卡片正常展示。
+    capture: true
+    include_in_manual: true
+
+  - id: fill-username
+    title: 输入测试账号
+    action: fill
+    selector: "[data-testid=username]"
+    value: "{{ test_data.qa_user.username }}"
+    feature: 登录系统
+    description: 输入造数模块生成的验收账号。
+    capture: true
+    include_in_manual: true
+
+  - id: fill-password
+    title: 输入测试密码
+    action: fill
+    selector: "[data-testid=password]"
+    value: "{{ test_data.qa_user.password }}"
+    feature: 登录系统
+    sensitive: true
+    description: 输入测试账号密码，页面以掩码显示。
+    capture: true
+    include_in_manual: true
+
+  - id: click-login
+    title: 点击登录
+    action: click
+    selector: "[data-testid=login-btn]"
+    feature: 登录系统
+    description: 提交登录表单，等待进入项目任务看板。
+    capture: false
+
+  - id: dashboard-ready
+    title: 登录成功进入项目任务看板
+    action: wait_for
+    selector: "[data-testid=dashboard]"
+    feature: 项目任务看板
+    focus_selector: "[data-testid=stat-done]"
+    description: 看板加载完成，统计卡片与当前用户信息可见。
+    capture: true
+    include_in_manual: true
+
+  - id: fill-task-title
+    title: 填写任务标题
+    action: fill
+    selector: "[data-testid=task-title]"
+    value: "{{ test_title }}"
+    feature: 新建任务
+    description: 使用运行时生成的唯一标题，便于检索与数据库校验。
+    capture: true
+    include_in_manual: true
+
+  - id: fill-task-description
+    title: 填写任务描述
+    action: fill
+    selector: "[data-testid=task-description]"
+    value: 核对客户成功交付清单，补充验收口径并同步项目负责人。
+    feature: 新建任务
+    description: 补充任务业务背景与验收要求。
+    capture: true
+    include_in_manual: true
+
+  - id: select-priority
+    title: 选择高优先级
+    action: select
+    selector: "[data-testid=priority-select]"
+    value: high
+    feature: 新建任务
+    description: 将任务优先级设置为「高 · 优先处理」。
+    capture: true
+    include_in_manual: true
+
+  - id: create-task
+    title: 提交创建任务
+    action: click
+    selector: "[data-testid=create-task-btn]"
+    feature: 新建任务
+    description: 提交表单，触发任务创建接口与列表刷新。
+    capture: false
+
+  - id: created-toast
+    title: 确认任务创建成功提示
+    action: wait_for
+    selector: "[data-testid=toast]"
+    feature: 新建任务
+    focus_selector: "[data-testid=task-list]"
+    description: 页面出现「任务创建成功」提示，新任务进入列表。
+    capture: true
+    include_in_manual: true
+    wait_ms: 200
+
+  - id: search-task
+    title: 按标题检索新任务
+    action: fill
+    selector: "[data-testid=search-input]"
+    value: "{{ test_title }}"
+    feature: 检索与筛选任务
+    description: 输入刚创建的任务标题，触发列表实时筛选。
+    capture: true
+    include_in_manual: true
+    wait_ms: 650
+
+  - id: assert-search
+    title: 确认检索结果唯一
+    action: assert_visible
+    selector: "[data-testid=task-row]:has-text(\"{{ test_title }}\")"
+    feature: 检索与筛选任务
+    description: 列表中仅展示匹配的新任务，标题与输入一致。
+    capture: false
+
+  - id: complete-task
+    title: 标记任务完成
+    action: click
+    selector: "[data-testid=\"task-row\"]:has-text(\"{{ test_title }}\") [data-testid=complete-btn]"
+    feature: 完成任务与状态回写
+    description: 点击任务行的「标记完成」，系统回写状态与完成时间。
+    capture: false
+
+  - id: assert-done
+    title: 确认任务状态已回写
+    action: wait_for
+    selector: "[data-testid=\"task-row\"]:has-text(\"{{ test_title }}\") [data-testid=status-badge][data-status=done]"
+    feature: 完成任务与状态回写
+    focus_selector: "[data-testid=\"task-row\"]:has-text(\"{{ test_title }}\")"
+    description: 状态徽标变为「已完成」，统计卡片同步刷新。
+    capture: true
+    include_in_manual: true
+    wait_ms: 250
+
+validations:
+  - name: 新任务状态与完成时间已回写
+    sql: >-
+      SELECT status, completed_at FROM tasks WHERE title = :title
+    params:
+      title: "{{ test_title }}"
+    expect:
+      min_rows: 1
+      max_rows: 5
+      first_row:
+        status: done
+  - name: 任务已完成且完成时间非空
+    sql: >-
+      SELECT COUNT(*) AS done_count FROM tasks
+      WHERE title = :title AND status = 'done' AND completed_at IS NOT NULL
+    params:
+      title: "{{ test_title }}"
+    expect:
+      min_rows: 1
+      first_row:
+        done_count: 1
+  - name: 看板历史任务仍然存在
+    sql: >-
+      SELECT COUNT(*) AS task_count FROM tasks WHERE project_id = :project_id
+    params:
+      project_id: "{{ test_data.qa_project.id }}"
+    expect:
+      min_rows: 1

@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>云舟任务台 · 登录</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body class="login-page">
+  <div class="aurora aurora-one"></div>
+  <div class="aurora aurora-two"></div>
+  <main class="login-shell">
+    <section class="login-hero">
+      <div class="brand-mark">舟</div>
+      <p class="eyebrow">TEAM OPERATIONS · DEMO</p>
+      <h1>让每一项交付<br />都有清晰的下一步</h1>
+      <p class="hero-copy">云舟任务台帮助团队把项目、任务与完成状态放在同一条业务链路上。当前为自动化验收专用演示环境。</p>
+      <div class="hero-points">
+        <span>项目看板</span><span>任务闭环</span><span>状态留痕</span>
+      </div>
+    </section>
+
+    <section class="login-card" data-testid="login-card">
+      <div class="card-heading">
+        <p class="eyebrow dark">WELCOME BACK</p>
+        <h2>登录工作台</h2>
+        <p>使用测试账号进入项目任务看板</p>
+      </div>
+      <form id="login-form" data-testid="login-form" autocomplete="off">
+        <label class="field">
+          <span>登录账号</span>
+          <input data-testid="username" name="username" placeholder="请输入账号" autocomplete="username" />
+        </label>
+        <label class="field">
+          <span>登录密码</span>
+          <input data-testid="password" name="password" type="password" placeholder="请输入密码" autocomplete="current-password" />
+        </label>
+        <p class="form-error" data-testid="login-error" id="login-error" hidden></p>
+        <button class="primary-button" data-testid="login-btn" type="submit">
+          <span>进入任务台</span><span class="arrow">→</span>
+        </button>
+      </form>
+      <div class="demo-hint" data-testid="demo-hint">
+        <strong>演示账号</strong>
+        <span><code>qa_auto</code> / <code>demo123</code></span>
+        <small>账号由内置造数模块自动写入 SQLite 测试库。</small>
+      </div>
+    </section>
+  </main>
+  <footer class="login-footer">云舟任务台 · 本页面为 Spec2Manual 自动化手册生成演示环境</footer>
+  <script src="/static/login.js"></script>
+</body>
+</html>

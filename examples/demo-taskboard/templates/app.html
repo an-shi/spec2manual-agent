@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>云舟任务台 · 项目任务看板</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body class="app-page">
+  <aside class="sidebar">
+    <div class="sidebar-brand">
+      <div class="brand-mark small">舟</div>
+      <div><strong>云舟任务台</strong><span>Task Operations</span></div>
+    </div>
+    <nav class="side-nav">
+      <a class="nav-item active" href="/dashboard"><span class="nav-icon">▦</span>项目任务看板</a>
+      <a class="nav-item muted" href="#"><span class="nav-icon">◎</span>我的待办 <em>即将上线</em></a>
+      <a class="nav-item muted" href="#"><span class="nav-icon">↗</span>交付报表 <em>即将上线</em></a>
+    </nav>
+    <div class="sidebar-note">
+      <span>DEMO ENV</span>
+      <p>任务完成后将回写状态与完成时间，供自动化验收核对。</p>
+    </div>
+    <div class="sidebar-user">
+      <div class="avatar" data-testid="avatar">验</div>
+      <div class="user-meta">
+        <strong data-testid="user-name">验收专员</strong>
+        <span>测试环境 · 项目成员</span>
+      </div>
+      <button class="icon-button" data-testid="logout-btn" id="logout-btn" title="退出登录">⎋</button>
+    </div>
+  </aside>
+
+  <main class="main-area" data-testid="dashboard">
+    <header class="topbar">
+      <div>
+        <p class="eyebrow dark">PROJECT WORKSPACE</p>
+        <h1>项目任务看板</h1>
+      </div>
+      <div class="topbar-actions">
+        <span class="env-pill"><i></i> 测试环境</span>
+        <div class="today" id="today"></div>
+      </div>
+    </header>
+
+    <section class="stat-grid" data-testid="stat-grid">
+      <article class="stat-card">
+        <span class="stat-label">待处理</span>
+        <strong data-testid="stat-todo" id="stat-todo">0</strong>
+        <small>等待成员认领</small>
+      </article>
+      <article class="stat-card accent">
+        <span class="stat-label">进行中</span>
+        <strong data-testid="stat-progress" id="stat-progress">0</strong>
+        <small>正在推进的任务</small>
+      </article>
+      <article class="stat-card success">
+        <span class="stat-label">已完成</span>
+        <strong data-testid="stat-done" id="stat-done">0</strong>
+        <small>已完成状态回写</small>
+      </article>
+    </section>
+
+    <section class="workspace-grid">
+      <article class="panel create-panel">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow dark">NEW TASK</p>
+            <h2>新建任务</h2>
+          </div>
+          <span class="panel-index">01</span>
+        </div>
+        <form id="create-task-form" data-testid="create-task-form" class="task-form">
+          <label class="field">
+            <span>任务标题 <b>*</b></span>
+            <input data-testid="task-title" id="task-title" maxlength="120" placeholder="例如：整理客户成功交付清单" />
+          </label>
+          <label class="field">
+            <span>任务描述</span>
+            <textarea data-testid="task-description" id="task-description" rows="3" placeholder="补充交付背景、验收口径或协作说明"></textarea>
+          </label>
+          <div class="form-row">
+            <label class="field">
+              <span>负责人</span>
+              <select data-testid="assignee-select" id="assignee-select"></select>
+            </label>
+            <label class="field">
+              <span>优先级</span>
+              <select data-testid="priority-select" id="priority-select">
+                <option value="medium">中 · 正常推进</option>
+                <option value="high">高 · 优先处理</option>
+                <option value="low">低 · 可排期</option>
+              </select>
+            </label>
+          </div>
+          <input type="hidden" id="project-id" data-testid="project-id" />
+          <button class="primary-button" data-testid="create-task-btn" type="submit">
+            <span>创建任务</span><span class="arrow">＋</span>
+          </button>
+          <p class="form-error" id="create-error" data-testid="create-error" hidden></p>
+        </form>
+        <div class="panel-footnote">
+          <span>⌘</span> 创建成功后任务会立即出现在右侧列表，并写入测试数据库。
+        </div>
+      </article>
+
+      <article class="panel list-panel">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow dark">TASK STREAM</p>
+            <h2>任务列表</h2>
+          </div>
+          <span class="panel-index">02</span>
+        </div>
+        <div class="toolbar">
+          <label class="search-box">
+            <span>⌕</span>
+            <input data-testid="search-input" id="search-input" placeholder="搜索任务标题或描述" />
+          </label>
+          <select data-testid="status-filter" id="status-filter">
+            <option value="all">全部状态</option>
+            <option value="todo">待处理</option>
+            <option value="in_progress">进行中</option>
+            <option value="done">已完成</option>
+          </select>
+        </div>
+        <div class="task-list" data-testid="task-list" id="task-list">
+          <div class="empty-state">正在加载任务…</div>
+        </div>
+        <div class="list-footer">
+          <span id="task-count" data-testid="task-count">0 条任务</span>
+          <span>状态更新会同步写入 SQLite</span>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <div class="toast" data-testid="toast" id="toast" hidden>
+    <span class="toast-dot"></span>
+    <span id="toast-text">操作成功</span>
+  </div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

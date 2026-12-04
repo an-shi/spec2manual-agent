@@ -1,0 +1,133 @@
+# Copy this file to <project>/spec2manual.yaml and adjust values.
+# Docs: docs/CONFIG.md
+version: 1
+
+project:
+  name: 我的业务系统
+  prd: docs/PRD.md
+  source_dir: .
+  operation_path: ""        # optional: tests/operation_path.yaml
+  seed_plan: ""             # optional: tests/seed_rules.yaml
+  description: ""
+
+target:
+  name: my-app
+  type: web
+  source_dir: .
+  cwd: .
+  # Placeholders: {python} {port} {db} {cwd} {base_url}
+  start_command: "{python} manage.py runserver --noreload 127.0.0.1:{port}"
+  # 桌面程序模式示例（与 start_command 二选一）：
+  # program: "C:/Program Files/MyApp/MyApp.exe"
+  # program_args: ["--demo"]
+  health_path: /health/
+  base_url: "http://127.0.0.1:{port}"
+  startup_timeout_s: 60
+  shutdown_timeout_s: 8
+  env:
+    PYTHONUTF8: "1"
+    ENVIRONMENT: "test"
+
+database:
+  enabled: true
+  dsn: "sqlite:///data/test_app.db"
+  environment: test            # test / testing / qa / ci only
+  allow_writes: true
+  require_confirmation: true   # CLI must confirm test/dev DB before task
+  confirmed_test_database: false
+  allowed_sqlite_roots: ["."]
+  allowed_redis_db_indices: ["0", "1", "2", "3"]
+  # For network DBs, uncomment and configure allowlists:
+  # allowed_hosts: ["127.0.0.1", "*.internal.test"]
+  # allowed_databases: ["test_*", "*_test", "*_qa"]
+  seed_plan: ""                # tests/seed_rules.yaml
+  snapshot_mode: auto          # auto / snapshot / journal / none
+  cleanup_on_finish: true
+  max_rows: 1000
+  query_timeout_s: 10
+
+llm:
+  default_provider: cloud
+  fallback_provider: offline
+  offline_mode: false
+  providers:
+    cloud:
+      type: cloud
+      label: DeepSeek
+      protocol: chat              # chat / responses / anthropic / gemini
+      base_url: https://api.deepseek.com/v1
+      model: deepseek-chat
+      models: [deepseek-chat]
+      api_key_env: SPEC2MANUAL_API_KEY
+      supports_vision: false
+      timeout_s: 120
+    local:
+      type: ollama
+      base_url: http://127.0.0.1:11434/v1
+      model: qwen2.5:7b
+      supports_vision: false
+    vision:
+      type: cloud
+      base_url: https://api.openai.com/v1
+      model: gpt-4o-mini
+      api_key_env: SPEC2MANUAL_API_KEY
+      supports_vision: true
+  stages:
+    planning: cloud       # operation path planning
+    extraction: cloud     # structured extraction
+    writing: cloud        # manual writing
+    vision: vision        # screenshot understanding
+  retry:
+    structured_attempts: 2
+    max_attempts: 2
+  context_chars:
+    prd: 14000
+    source: 10000
+    steps: 5000
+    manual: 9000
+
+screenshot:
+  native:
+    font_path: ""
+    dpi_aware: true
+  style:
+    step_color: "#FF3B30"
+    rect_color: "#FF3B30"
+    text_color: "#FFFFFF"
+    text_bg: "#0B1220D9"
+    font_size: 22
+    step_size: 34
+    stroke_width: 4
+    margin: 10
+
+automation:
+  headless: true
+  browser_channel: ""        # msedge / chrome / empty = auto
+  auto_install_browser: true
+  viewport_width: 1440
+  viewport_height: 900
+  device_scale_factor: 1.0
+  locale: zh-CN
+  navigation_timeout_ms: 20000
+  action_timeout_ms: 10000
+  step_retries: 1
+  continue_on_error: true
+  screenshot_after_each_step: true
+  full_page_screenshot: false
+  vision_verify: false
+  manual_takeover: false
+
+workflow:
+  runs_dir: runs
+  fail_fast: true
+  cleanup_on_finish: true
+  seed: 20261204
+
+output:
+  user_manual_name: 用户操作手册
+  training_manual_name: 培训手册
+  formats: ["md", "docx"]
+  docx_author: Spec2Manual Agent
+  docx_company: Spec2Manual
+  primary_color: "1F4E79"
+  include_screenshots: true

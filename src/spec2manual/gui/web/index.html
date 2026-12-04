@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light" />
+  <title>Spec2Manual Agent</title>
+  <link rel="stylesheet" href="app.css" />
+</head>
+<body>
+  <svg class="icon-sprite" aria-hidden="true">
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.36a1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.64 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.64 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.64h.09a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.36 9v.09a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51.91z"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5z"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></symbol>
+    <symbol id="i-archive" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="4" rx="1.5"/><path d="M5 8.5v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-9M10 12.5h4"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V5a1.5 1.5 0 0 1 1.5-1.5h2A1.5 1.5 0 0 1 14.5 5v2M6.5 7l.7 11a2 2 0 0 0 2 1.9h5.6a2 2 0 0 0 2-1.9l.7-11"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17z"/><path d="M13.5 6.5l3 3"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.9 5.4L19 10.5l-5.1 2.1L12 18l-1.9-5.4L5 10.5l5.1-2.1z"/><path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 4.2L2.8 17.2A2 2 0 0 0 4.5 20h15a2 2 0 0 0 1.7-2.8L13.7 4.2a2 2 0 0 0-3.4 0z"/><path d="M12 9v4.5M12 17h.01"/></symbol>
+    <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15.5" r="4.5"/><path d="M11.2 12.3L20 3.5M16 7.5l2.5 2.5M13.5 10l2 2"/></symbol>
+    <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2.5"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9 2.5V6M15 2.5V6M9 18v3.5M15 18v3.5M2.5 9H6M2.5 15H6M18 9h3.5M18 15h3.5"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.3 3.6 5.2 3.6 8.5s-1.2 6.2-3.6 8.5c-2.4-2.3-3.6-5.2-3.6-8.5S9.6 5.8 12 3.5z"/></symbol>
+    <symbol id="i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="7.5" ry="3"/><path d="M4.5 5.5v6c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3v-6M4.5 11.5v6c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3v-6"/></symbol>
+    <symbol id="i-browser" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M3.5 9h17M7 6.7h.01M9.5 6.7h.01"/></symbol>
+    <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M7 9l3 3-3 3M12.5 15H17"/></symbol>
+    <symbol id="i-save" viewBox="0 0 24 24"><path d="M5 4.5h11l3.5 3.5v11a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5V6A1.5 1.5 0 0 1 5 4.5z"/><path d="M8 4.5V10h7V4.5M8 20v-5.5h8V20"/></symbol>
+    <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4.5h5.5V10M19 5l-8 8M18 14v5a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19V7.5A1.5 1.5 0 0 1 5 6h5"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5.2l3.5 2"/></symbol>
+    <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6 3.5h8l4.5 4.5v12A1.5 1.5 0 0 1 17 21.5H6A1.5 1.5 0 0 1 4.5 20V5A1.5 1.5 0 0 1 6 3.5z"/><path d="M14 3.5V8h4.5M8 12h7M8 15.5h7M8 19h4"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3.5l9 4.5-9 4.5-9-4.5z"/><path d="M3 12l9 4.5 9-4.5M3 16.5l9 4.5 9-4.5"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 2.5v5.7c0 4.5-3 7.6-7 9.8-4-2.2-7-5.3-7-9.8V5.5z"/><path d="M8.8 12l2.2 2.2 4.2-4.3"/></symbol>
+    <symbol id="i-zap" viewBox="0 0 24 24"><path d="M13 2.5L4.5 13.5H11l-1 8 8.5-11H12z"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M8 10l4 4 4-4"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></symbol>
+  </svg>
+
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark"><svg class="icon"><use href="#i-spark"/></svg></div>
+        <div class="brand-copy">
+          <strong>Spec2Manual</strong>
+          <span>AGENT STUDIO</span>
+        </div>
+      </div>
+
+      <div class="nav-label">工作台</div>
+      <nav class="nav">
+        <button class="nav-item active" data-page="sessions">
+          <span class="nav-icon"><svg class="icon"><use href="#i-grid"/></svg></span>
+          <span class="nav-text">会话</span>
+          <span class="nav-badge" id="nav-session-count">0</span>
+        </button>
+        <button class="nav-item" data-page="task">
+          <span class="nav-icon"><svg class="icon"><use href="#i-plus"/></svg></span>
+          <span class="nav-text">新建任务</span>
+        </button>
+        <button class="nav-item" data-page="settings">
+          <span class="nav-icon"><svg class="icon"><use href="#i-settings"/></svg></span>
+          <span class="nav-text">设置</span>
+        </button>
+        <button class="nav-item nav-run" id="nav-run" data-page="run" hidden>
+          <span class="nav-icon"><svg class="icon"><use href="#i-terminal"/></svg></span>
+          <span class="nav-text">运行</span>
+          <span class="run-dot"></span>
+        </button>
+      </nav>
+
+      <div class="sidebar-spacer"></div>
+
+      <button class="side-ai" data-page="settings" id="side-ai">
+        <span class="side-ai-line">
+          <span class="status-dot" id="side-ai-dot"></span>
+          <span class="side-ai-label" id="side-ai-label">模型未配置</span>
+          <svg class="icon side-ai-arrow"><use href="#i-arrow"/></svg>
+        </span>
+        <span class="side-ai-model" id="side-ai-model">点击配置 AI 连接</span>
+      </button>
+
+      <div class="sidebar-note">
+        <div class="note-head">
+          <svg class="icon"><use href="#i-browser"/></svg>
+          <span>后台执行</span>
+        </div>
+        <p>Web 任务使用无头浏览器，运行期间不会抢占窗口焦点。</p>
+      </div>
+
+      <div class="sidebar-foot">
+        <span>LOCAL-FIRST</span>
+        <span>v0.1</span>
+      </div>
+    </aside>
+
+    <main class="main" id="main">
+      <header class="header">
+        <div class="header-copy">
+          <p class="eyebrow" id="page-eyebrow">WORKSPACE / SESSIONS</p>
+          <h1 id="page-title">会话</h1>
+          <p class="page-subtitle" id="page-subtitle">按项目组织任务；每个项目可以有多个会话</p>
+        </div>
+        <div class="header-actions">
+          <button class="run-chip" id="run-chip" hidden>
+            <span class="run-chip-dot"></span>
+            <span id="run-chip-text">任务运行中</span>
+          </button>
+          <button class="ai-pill" id="ai-pill" data-page="settings">
+            <span class="status-dot" id="ai-pill-dot"></span>
+            <span id="ai-pill-text">检查模型中…</span>
+          </button>
+          <button class="icon-btn" id="refresh-btn" title="刷新">
+            <svg class="icon"><use href="#i-refresh"/></svg>
+          </button>
+          <button class="btn btn-primary" data-page="task">
+            <svg class="icon"><use href="#i-plus"/></svg>
+            <span>新建任务</span>
+          </button>
+        </div>
+      </header>
+
+      <div class="banner hidden" id="ai-banner">
+        <div class="banner-icon"><svg class="icon"><use href="#i-alert"/></svg></div>
+        <div class="banner-copy">
+          <strong>AI 模型尚未就绪</strong>
+          <span id="ai-banner-text">新建或运行任务前，请先在设置中完成模型配置并测试连接。</span>
+        </div>
+        <button class="btn btn-sm btn-warn" data-page="settings">去设置</button>
+      </div>
+
+      <div class="page-container">
+        <section class="page active" id="page-sessions">
+          <div class="stats-grid">
+            <article class="stat-card">
+              <div class="stat-icon indigo"><svg class="icon"><use href="#i-layers"/></svg></div>
+              <div class="stat-body"><span>全部会话</span><strong id="stat-sessions">0</strong><small>按项目归档</small></div>
+            </article>
+            <article class="stat-card">
+              <div class="stat-icon green"><svg class="icon"><use href="#i-check"/></svg></div>
+              <div class="stat-body"><span>已完成</span><strong id="stat-completed">0</strong><small>含交付包</small></div>
+            </article>
+            <article class="stat-card">
+              <div class="stat-icon amber"><svg class="icon"><use href="#i-folder"/></svg></div>
+              <div class="stat-body"><span>项目数</span><strong id="stat-projects">0</strong><small>独立工作区</small></div>
+            </article>
+            <article class="stat-card">
+              <div class="stat-icon ink"><svg class="icon"><use href="#i-clock"/></svg></div>
+              <div class="stat-body"><span>最近活动</span><strong class="stat-time" id="stat-last">—</strong><small>最后更新时间</small></div>
+            </article>
+          </div>
+
+          <div class="card sessions-card">
+            <div class="card-head">
+              <div>
+                <p class="eyebrow">PROJECT ARCHIVE</p>
+                <h2>项目 / 会话</h2>
+              </div>
+              <div class="card-head-actions">
+                <span class="count-pill" id="session-count">0 个会话</span>
+              </div>
+            </div>
+
+            <div class="session-table-wrap">
+              <table class="session-table" id="session-table">
+                <thead>
+                  <tr>
+                    <th class="col-project">项目</th>
+                    <th>会话</th>
+                    <th>输入模式</th>
+                    <th>状态</th>
+                    <th>更新时间</th>
+                    <th class="col-actions"></th>
+                  </tr>
+                </thead>
+                <tbody id="session-body"></tbody>
+              </table>
+              <div class="empty-state hidden" id="session-empty">
+                <div class="empty-visual">
+                  <span class="empty-ring"></span>
+                  <span class="empty-glyph"><svg class="icon"><use href="#i-spark"/></svg></span>
+                </div>
+                <h3>还没有会话</h3>
+                <p>从「新建任务」开始。支持 PRD + 网址、PRD + 源码、仅源码和桌面程序。</p>
+                <button class="btn btn-primary" data-page="task">创建第一个会话</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="page" id="page-task">
+          <div class="split-layout">
+            <div class="card task-main">
+              <div class="card-head">
+                <div>
+                  <p class="eyebrow" id="task-eyebrow">NEW SESSION</p>
+                  <h2 id="task-heading">配置本次任务</h2>
+                </div>
+                <span class="mode-pill" id="task-mode">尚未选择输入资源</span>
+              </div>
+
+              <div class="form-section">
+                <div class="section-head"><h3>会话</h3><span>为这次运行起一个容易识别的名字</span></div>
+                <div class="form-grid two">
+                  <label class="field">项目名称<input id="task-project" placeholder="例如：客户成功任务台" /></label>
+                  <label class="field">会话名称<input id="task-name" placeholder="例如：验收环境 · 任务闭环" /></label>
+                </div>
+              </div>
+
+              <div class="form-section">
+                <div class="section-head"><h3>输入资源 <em>PRD 或源码至少其一</em></h3><span>Agent 会自动选择解析路径</span></div>
+                <div class="form-grid">
+                  <label class="field with-action">需求规格 PRD
+                    <span class="input-action">
+                      <input id="task-prd" placeholder="支持 md / txt / docx / pdf" />
+                      <button type="button" class="btn btn-sm" data-pick="prd">选择</button>
+                    </span>
+                  </label>
+                  <label class="field with-action">源码目录
+                    <span class="input-action">
+                      <input id="task-source" placeholder="仅源码也可以生成静态手册" />
+                      <button type="button" class="btn btn-sm" data-pick="source">选择</button>
+                    </span>
+                  </label>
+                  <div class="form-grid two">
+                    <label class="field">系统网址<input id="task-url" placeholder="http://127.0.0.1:8000" /></label>
+                    <label class="field with-action">桌面软件程序
+                      <span class="input-action">
+                        <input id="task-program" placeholder="C:\Program Files\App\App.exe" />
+                        <button type="button" class="btn btn-sm" data-pick="program">选择</button>
+                      </span>
+                    </label>
+                  </div>
+                  <label class="field">程序参数<input id="task-program-args" placeholder="多个参数用空格分隔" /></label>
+                </div>
+              </div>
+
+              <div class="form-section">
+                <div class="section-head"><h3>执行入口 <em>可选</em></h3><span>用于自动启动目标系统</span></div>
+                <div class="form-grid">
+                  <label class="field">启动命令<input id="task-start" placeholder="{python} app.py --port {port}" /></label>
+                  <div class="form-grid two">
+                    <label class="field with-action">工作目录
+                      <span class="input-action">
+                        <input id="task-cwd" placeholder="留空使用源码目录" />
+                        <button type="button" class="btn btn-sm" data-pick="cwd">选择</button>
+                      </span>
+                    </label>
+                    <label class="field">健康检查路径<input id="task-health" placeholder="URL 模式默认 /" /></label>
+                  </div>
+                  <div class="form-grid two">
+                    <label class="field with-action">操作路径 YAML
+                      <span class="input-action">
+                        <input id="task-operation" placeholder="可选，人工维护更稳定" />
+                        <button type="button" class="btn btn-sm" data-pick="operation">选择</button>
+                      </span>
+                    </label>
+                    <label class="field with-action">造数规则 YAML
+                      <span class="input-action">
+                        <input id="task-seed" placeholder="可选" />
+                        <button type="button" class="btn btn-sm" data-pick="seed">选择</button>
+                      </span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+              <div class="form-section">
+                <div class="section-head"><h3>数据库 <em>可选</em></h3><span>任务前自动静默备份整库</span></div>
+                <div class="form-grid two">
+                  <label class="field">DSN<input id="task-dsn" placeholder="sqlite:///data/app.db" /></label>
+                  <label class="field">环境
+                    <select id="task-db-env">
+                      <option>test</option><option>testing</option><option>qa</option><option>ci</option>
+                    </select>
+                  </label>
+                </div>
+                <label class="check-row"><input type="checkbox" id="task-allow" /><span>允许写入测试数据（仍需测试环境与白名单）</span></label>
+                <p class="hint">备份失败时任务不会进入手册合成；完成后自动恢复备份。</p>
+              </div>
+
+              <div class="task-footer">
+                <button class="btn btn-ghost" data-page="sessions">返回会话</button>
+                <div class="footer-right">
+                  <button class="btn" id="save-session-btn">保存会话</button>
+                  <button class="btn btn-primary btn-lg" id="start-task-btn">
+                    <svg class="icon"><use href="#i-play"/></svg>
+                    <span>开始任务</span>
+                    <svg class="icon arrow"><use href="#i-arrow"/></svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <aside class="task-aside">
+              <div class="mini-card ai-card" id="task-ai-card">
+                <div class="mini-card-head">
+                  <span class="mini-icon"><svg class="icon"><use href="#i-cpu"/></svg></span>
+                  <span>规划模型</span>
+                  <span class="tiny-badge" id="task-ai-badge">检查中</span>
+                </div>
+                <strong id="task-ai-model">—</strong>
+                <p id="task-ai-note">任务启动前会检查模型连接。</p>
+                <button class="link-btn" data-page="settings">打开模型设置 <svg class="icon"><use href="#i-arrow"/></svg></button>
+              </div>
+
+              <div class="mini-card">
+                <p class="eyebrow">WHAT HAPPENS NEXT</p>
+                <h3>Agent 会怎么做</h3>
+                <ol class="timeline">
+                  <li><b>01</b><span>解析 PRD 与源码结构，生成操作路径</span></li>
+                  <li><b>02</b><span>启动目标环境并静默备份数据库</span></li>
+                  <li><b>03</b><span>后台浏览器执行操作，Pillow 标注截图</span></li>
+                  <li><b>04</b><span>合成用户手册 + 培训手册，自动打包</span></li>
+                </ol>
+              </div>
+
+              <div class="mini-card quiet">
+                <div class="mini-card-head">
+                  <span class="mini-icon"><svg class="icon"><use href="#i-shield"/></svg></span>
+                  <span>安全边界</span>
+                </div>
+                <p>仅允许测试环境与白名单主机；生产数据库会被直接拒绝。</p>
+              </div>
+            </aside>
+          </div>
+        </section>
+
+        <section class="page" id="page-settings">
+          <div class="split-layout settings-layout">
+            <div class="card settings-main">
+              <div class="card-head">
+                <div>
+                  <p class="eyebrow">CONNECTION</p>
+                  <h2>模型连接</h2>
+                </div>
+                <button class="btn btn-sm" id="open-config-btn">
+                  <svg class="icon"><use href="#i-folder"/></svg>
+                  <span>打开配置目录</span>
+                </button>
+              </div>
+
+              <div class="form-section">
+                <div class="section-head"><h3>接入信息</h3><span>支持云端与本地推理服务</span></div>
+                <div class="form-grid two">
+                  <label class="field">连接名称<input id="s-label" placeholder="例如 DeepSeek / 自建中转" /></label>
+                  <label class="field">接入方式
+                    <select id="s-provider">
+                      <option value="cloud">云端 API</option>
+                      <option value="ollama">Ollama</option>
+                      <option value="lmstudio">LM Studio</option>
+                      <option value="vllm">vLLM</option>
+                      <option value="offline">离线模式</option>
+                    </select>
+                  </label>
+                </div>
+                <div class="protocol-row">
+                  <div>
+                    <span class="field-label">协议</span>
+                    <p class="hint">选择上游实际使用的 API 形态。</p>
+                  </div>
+                  <div class="segmented" id="protocol-group">
+                    <button type="button" data-protocol="chat" class="active">Chat</button>
+                    <button type="button" data-protocol="responses">Responses</button>
+                    <button type="button" data-protocol="anthropic">Anthropic</button>
+                    <button type="button" data-protocol="gemini">Gemini</button>
+                  </div>
+                </div>
+                <div class="form-grid">
+                  <label class="field">地址 / Base URL<input id="s-base" placeholder="https://api.example.com/v1" /></label>
+                </div>
+                <div class="form-grid two">
+                  <label class="field">主 API Key <span class="inline-hint">留空则使用环境变量</span><input id="s-key" type="password" placeholder="sk-..." autocomplete="off" /></label>
+                  <label class="field">额外 Key <span class="inline-hint">逗号分隔，自动轮换</span><input id="s-extra-keys" type="password" placeholder="sk-key-2, sk-key-3" autocomplete="off" /></label>
+                </div>
+              </div>
+
+              <div class="form-section">
+                <div class="section-head">
+                  <h3>模型</h3>
+                  <button class="btn btn-sm" id="fetch-models-btn" type="button">
+                    <svg class="icon"><use href="#i-refresh"/></svg>
+                    <span>从上游获取</span>
+                  </button>
+                </div>
+                <div class="form-grid two">
+                  <label class="field">默认模型<input id="s-model" placeholder="输入模型名，或从上游获取" /></label>
+                  <label class="field">模型列表 <span class="inline-hint">逗号分隔</span><input id="s-models" placeholder="model-a, model-b" /></label>
+                </div>
+                <div class="check-grid">
+                  <label class="check-row"><input type="checkbox" id="s-vision" /><span>支持图片输入（视觉）</span></label>
+                  <label class="check-row"><input type="checkbox" id="s-json" checked /><span>兼容 JSON 模式</span></label>
+                </div>
+                <label class="field">自定义请求头 <span class="inline-hint">key: value, key2: value2</span><input id="s-headers" placeholder="X-Provider: custom" /></label>
+
+                <div class="test-box">
+                  <div class="test-box-head">
+                    <div>
+                      <strong>连通性测试</strong>
+                      <p>发送一条 “Reply OK” 的短请求，最多 8 tokens。</p>
+                    </div>
+                    <button class="btn btn-primary" id="test-ai-btn" type="button">
+                      <svg class="icon"><use href="#i-zap"/></svg>
+                      <span id="test-ai-label">测试连接</span>
+                    </button>
+                  </div>
+                  <div class="test-result" id="test-result">尚未测试</div>
+                  <div class="test-detail hidden" id="test-detail"></div>
+                </div>
+              </div>
+
+              <div class="form-section">
+                <div class="section-head"><h3>产出与浏览器</h3><span>任务完成后的交付行为</span></div>
+                <div class="form-grid two">
+                  <label class="field with-action">运行目录
+                    <span class="input-action">
+                      <input id="s-runs" />
+                      <button type="button" class="btn btn-sm" data-pick="runs">选择</button>
+                    </span>
+                  </label>
+                  <label class="field">浏览器渠道<input id="s-channel" placeholder="msedge / chrome / 空 = 自动" /></label>
+                </div>
+                <label class="check-row"><input type="checkbox" id="s-headless" checked /><span>后台无头浏览器（推荐；不抢焦点，可继续工作）</span></label>
+              </div>
+
+              <div class="form-section">
+                <div class="section-head"><h3>数据库 <em>可选</em></h3><span>沙箱仅允许测试库</span></div>
+                <div class="form-grid two">
+                  <label class="field">DSN<input id="s-dsn" placeholder="sqlite:///data/app.db" /></label>
+                  <label class="field">环境
+                    <select id="s-env"><option>test</option><option>testing</option><option>qa</option><option>ci</option></select>
+                  </label>
+                </div>
+                <label class="check-row"><input type="checkbox" id="s-allow" /><span>允许写入测试数据</span></label>
+                <p class="hint">任务前自动整库备份并记录路径；完成后自动恢复。生产环境会被拒绝。</p>
+              </div>
+
+              <div class="task-footer">
+                <span class="hint" id="settings-ai-hint"></span>
+                <button class="btn btn-primary btn-lg" id="save-settings-btn">
+                  <svg class="icon"><use href="#i-save"/></svg>
+                  <span>保存设置</span>
+                </button>
+              </div>
+            </div>
+
+            <aside class="settings-aside">
+              <div class="mini-card connection-card">
+                <div class="mini-card-head">
+                  <span class="mini-icon"><svg class="icon"><use href="#i-cpu"/></svg></span>
+                  <span>当前连接</span>
+                  <span class="tiny-badge" id="conn-badge">未测试</span>
+                </div>
+                <strong id="aside-model">—</strong>
+                <div class="connection-meta">
+                  <div><span>协议</span><b id="aside-protocol">chat</b></div>
+                  <div><span>地址</span><b id="aside-base">—</b></div>
+                </div>
+                <p>保存后，会话页与新建任务页会立即更新 AI 就绪状态。</p>
+              </div>
+
+              <div class="mini-card">
+                <p class="eyebrow">SUPPORTED</p>
+                <div class="api-list">
+                  <span><i class="api-dot"></i>OpenAI Chat</span>
+                  <span><i class="api-dot"></i>OpenAI Responses</span>
+                  <span><i class="api-dot"></i>Anthropic Messages</span>
+                  <span><i class="api-dot"></i>Google Gemini</span>
+                  <span><i class="api-dot"></i>Ollama / LM Studio / vLLM</span>
+                </div>
+              </div>
+
+              <div class="mini-card quiet">
+                <div class="mini-card-head">
+                  <span class="mini-icon"><svg class="icon"><use href="#i-shield"/></svg></span>
+                  <span>凭据安全</span>
+                </div>
+                <p>Key 只写入本机 <code>.env</code>；界面不回显已保存的密钥。</p>
+              </div>
+            </aside>
+          </div>
+        </section>
+
+        <section class="page" id="page-run">
+          <div class="run-head">
+            <div>
+              <p class="eyebrow">LIVE RUN</p>
+              <h2 id="run-title">任务运行中</h2>
+              <p class="page-subtitle" id="run-subtitle">后台执行，不影响你使用其他应用</p>
+            </div>
+            <div class="run-actions">
+              <span class="run-badge" id="run-badge"><span class="run-badge-dot"></span><span id="run-badge-text">准备中</span></span>
+              <button class="btn" id="open-run-btn" disabled>
+                <svg class="icon"><use href="#i-folder"/></svg>
+                <span>运行目录</span>
+              </button>
+              <button class="btn" id="back-sessions-btn">返回会话</button>
+              <button class="btn btn-primary" id="save-zip-btn" disabled>
+                <svg class="icon"><use href="#i-save"/></svg>
+                <span>保存交付包</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="run-card">
+            <div class="run-top">
+              <div class="run-status-line">
+                <span class="pulse" id="run-pulse"></span>
+                <span id="run-status">准备启动…</span>
+              </div>
+              <span class="run-time" id="run-time"></span>
+            </div>
+            <div class="progress-track"><div class="progress-bar indeterminate" id="run-progress"></div></div>
+            <div class="run-console">
+              <div class="console-bar">
+                <span class="console-lights"><i></i><i></i><i></i></span>
+                <span>spec2manual / run.log</span>
+                <span class="console-live" id="console-live">LIVE</span>
+              </div>
+              <div class="run-log" id="run-log"><div class="log-placeholder">等待任务日志…</div></div>
+            </div>
+            <div class="run-foot">
+              <span class="hint" id="run-zip-path"></span>
+              <span class="hint">任务完成后会自动弹出保存窗口</span>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <div class="boot" id="boot">
+    <div class="boot-mark"><svg class="icon"><use href="#i-spark"/></svg></div>
+    <strong>Spec2Manual Agent</strong>
+    <span>正在启动工作台…</span>
+  </div>
+
+  <div class="modal hidden" id="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-backdrop" data-modal-close></div>
+    <div class="modal-card">
+      <div class="modal-icon" id="modal-icon"><svg class="icon"><use href="#i-alert"/></svg></div>
+      <h3 id="modal-title">提示</h3>
+      <p id="modal-message"></p>
+      <div class="modal-actions">
+        <button class="btn btn-ghost" id="modal-cancel">取消</button>
+        <button class="btn btn-primary" id="modal-confirm">确定</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-stack" id="toast-stack"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
