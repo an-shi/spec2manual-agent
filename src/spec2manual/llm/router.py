@@ -225,6 +225,7 @@ class LlmService:
         images: list[Path] | None = None,
         strict: bool = False,
         timeout_s: float | None = None,
+        max_tokens: int | None = None,
     ) -> StructuredResult[T] | None:
         schema = compact_schema(model_cls)
         system_with_schema = (
@@ -245,6 +246,7 @@ class LlmService:
                 json_mode=True,
                 strict=strict,
                 timeout_s=timeout_s,
+                max_tokens=max_tokens,
             )
             if response is None:
                 return None

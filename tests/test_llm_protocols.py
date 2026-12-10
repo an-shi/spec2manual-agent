@@ -5,9 +5,12 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
-from spec2manual.config import ProviderConfig
+from pydantic import BaseModel
+
+from spec2manual.config import AppConfig, ProviderConfig
 from spec2manual.llm.base import LlmMessage
 from spec2manual.llm.openai_compat import OpenAICompatProvider
+from spec2manual.llm.router import LlmService
 
 
 class _MockLlm(BaseHTTPRequestHandler):
@@ -88,6 +91,33 @@ def test_opencode_go_adds_session_and_agent_headers() -> None:
         assert headers["User-Agent"] == "Spec2Manual/0.1"
     finally:
         provider.close()
+
+
+def test_complete_json_forwards_max_tokens() -> None:
+    class Answer(BaseModel):
+        value: int
+
+    class Response:
+        text = '{"value": 1}'
+
+    service = LlmService(AppConfig())
+    captured: dict[str, Any] = {}
+
+    def fake_complete_text(*args: Any, **kwargs: Any) -> Response:
+        captured.update(kwargs)
+        return Response()
+
+    service.complete_text = fake_complete_text  # type: ignore[method-assign]
+    result = service.complete_json(
+        "planning",
+        Answer,
+        system="test",
+        user="test",
+        max_tokens=8192,
+    )
+    assert result is not None
+    assert result.value.value == 1
+    assert captured["max_tokens"] == 8192
 
 
 def _serve():

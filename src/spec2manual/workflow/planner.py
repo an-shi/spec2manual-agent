@@ -141,6 +141,7 @@ def llm_operation_path(
         system=system,
         user=context,
         strict=False,
+        max_tokens=8192,
     )
     if result is None:
         return None
