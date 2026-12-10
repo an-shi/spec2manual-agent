@@ -240,6 +240,8 @@ Provider `type` 语义：
 
 `label` 仅用于 UI 显示；`models` 是可选的上游模型列表；`api_keys` 支持多个 Key 自动轮换，也支持 `SPEC2MANUAL_API_KEYS` 环境变量。
 
+使用 **OpenCode Go**（`https://opencode.ai/inference/go/...`）时，程序会自动发送 `x-opencode-session` 会话头和 `Spec2Manual/0.1` User-Agent，不需要手动配置自定义请求头。OpenCode Go 如果缺少会话头会返回 HTTP 400 `MissingSessionID`。
+
 连接性测试只发送极小请求（`max_tokens=8`）：
 
 ```bash

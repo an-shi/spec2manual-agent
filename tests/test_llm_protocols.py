@@ -73,6 +73,23 @@ class _MockLlm(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
 
+def test_opencode_go_adds_session_and_agent_headers() -> None:
+    config = ProviderConfig(
+        type="cloud",
+        protocol="responses",
+        base_url="https://opencode.ai/inference/go/openai/v1",
+        model="deepseek-v4.1-flash",
+        api_key="test-key",
+    )
+    provider = OpenAICompatProvider("test", config)
+    try:
+        headers = provider._headers("test-key")
+        assert headers["x-opencode-session"]
+        assert headers["User-Agent"] == "Spec2Manual/0.1"
+    finally:
+        provider.close()
+
+
 def _serve():
     server = ThreadingHTTPServer(("127.0.0.1", 0), _MockLlm)
     thread = threading.Thread(target=server.serve_forever, daemon=True)

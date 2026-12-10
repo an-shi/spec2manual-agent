@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import time
+import uuid
 from typing import Any
 
 import httpx
@@ -26,6 +27,7 @@ class OpenAICompatProvider(LlmProvider):
         self.name = name
         self.config = config
         self._client: httpx.Client | None = None
+        self._session_id = uuid.uuid4().hex
 
     @property
     def supports_vision(self) -> bool:
@@ -74,6 +76,12 @@ class OpenAICompatProvider(LlmProvider):
                 headers["x-goog-api-key"] = key
         elif key:
             headers["Authorization"] = f"Bearer {key}"
+        base = self.config.base_url.lower()
+        if "opencode.ai" in base and "/inference/go" in base:
+            # OpenCode Go routes requests by conversation; without this header
+            # it returns HTTP 400 MissingSessionID.
+            headers.setdefault("x-opencode-session", self._session_id)
+            headers.setdefault("User-Agent", "Spec2Manual/0.1")
         headers.update(self.config.extra_headers)
         return headers
 

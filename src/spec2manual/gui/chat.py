@@ -7,6 +7,7 @@ the manual workflow, and otherwise asks one focused question.
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 from pathlib import Path
@@ -15,6 +16,9 @@ from typing import Any, Literal
 from pydantic import BaseModel
 
 from spec2manual.llm.router import LlmService
+from spec2manual.llm.structured import compact_schema, parse_structured
+
+LOG = logging.getLogger("spec2manual.gui.chat")
 
 SKIP_DIRS = {
     ".git", ".svn", ".hg", ".idea", ".vscode", ".venv", "venv", "node_modules",
@@ -243,20 +247,53 @@ def intake_with_llm(
             lines.append(f"{role}: {content}")
     lines.append(f"user: {user_message}")
     lines.append("请给出下一步决策。")
+    conversation = "\n".join(lines)
+    decision: IntakeDecision | None = None
     try:
         result = service.complete_json(
             "planning",
             IntakeDecision,
             system=system,
-            user="\n".join(lines),
+            user=conversation,
             timeout_s=60,
             strict=False,
         )
-    except Exception:
+        if result is not None:
+            decision = result.value
+    except Exception as exc:
+        LOG.warning("structured intake failed: %s", exc)
+        decision = None
+
+    if decision is None:
+        # Some OpenAI-compatible providers reject response_format/structured
+        # output even though normal chat works. Retry as plain text and parse
+        # the JSON ourselves; this keeps chat usable across providers.
+        schema = compact_schema(IntakeDecision)
+        plain_system = (
+            system.rstrip()
+            + "\n\n只输出一个合法 JSON 对象，不要 Markdown 代码块，不要解释。"
+            + f"\nJSON Schema:\n{schema}"
+        )
+        try:
+            response = service.complete_text(
+                "planning",
+                system=plain_system,
+                user=conversation + "\n\n请直接输出 JSON。",
+                json_mode=False,
+                timeout_s=60,
+                max_tokens=900,
+                strict=False,
+            )
+            if response is not None:
+                decision = parse_structured(response.text, IntakeDecision).value
+            else:
+                LOG.warning("plain intake returned no text")
+        except Exception as exc:
+            LOG.warning("plain intake failed: %s", exc)
+            decision = None
+
+    if decision is None:
         return None
-    if result is None:
-        return None
-    decision = result.value
     if decision.action not in {"ask", "start", "answer"}:
         decision.action = "ask"
     if not decision.message:
