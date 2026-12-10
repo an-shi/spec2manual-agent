@@ -203,11 +203,17 @@
               </div>
 
               <div class="form-section">
-                <div class="section-head"><h3>会话</h3><span>为这次运行起一个容易识别的名字</span></div>
+                <div class="section-head"><h3>会话</h3><span>项目用于归档多个会话，会话名称用于区分本次运行</span></div>
                 <div class="form-grid two">
-                  <label class="field">项目名称<input id="task-project" placeholder="例如：客户成功任务台" /></label>
-                  <label class="field">会话名称<input id="task-name" placeholder="例如：验收环境 · 任务闭环" /></label>
+                  <label class="field">所属项目
+                    <input id="task-project" list="task-project-options" placeholder="选择已有项目，或直接输入新项目" />
+                    <datalist id="task-project-options"></datalist>
+                  </label>
+                  <label class="field">会话名称
+                    <input id="task-name" placeholder="例如：验收环境 · 任务闭环" />
+                  </label>
                 </div>
+                <div class="project-chips" id="task-project-chips" aria-label="已有项目"></div>
               </div>
 
               <div class="form-section">

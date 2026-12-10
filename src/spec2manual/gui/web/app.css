@@ -1287,6 +1287,49 @@ svg {
   background-position: right 11px center;
 }
 
+.project-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-top: 10px;
+}
+
+.project-chips-label {
+  margin-right: 2px;
+  color: var(--faint);
+  font-size: 9px;
+  font-weight: 600;
+}
+
+.project-chip {
+  height: 24px;
+  max-width: 190px;
+  overflow: hidden;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 9.5px;
+  font-weight: 550;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
+}
+
+.project-chip:hover {
+  border-color: #d4d0f5;
+  background: #f7f6ff;
+  color: var(--accent);
+}
+
+.project-chip.active {
+  border-color: #d4d0f5;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
 .input-action {
   display: flex;
   gap: 6px;

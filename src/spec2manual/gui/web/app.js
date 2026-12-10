@@ -356,6 +356,7 @@
 
   /* ------------------------------------------------------------------ sessions */
   function renderSessions() {
+    renderProjectChips();
     const sessions = state.sessions || [];
     const completed = sessions.filter((session) => isSuccessStatus(session.status)).length;
     const projects = new Set(sessions.map((session) => session.project || "未命名项目"));
@@ -432,6 +433,35 @@
     }).join("");
   }
 
+  function renderProjectChips() {
+    const projects = [...new Set(
+      state.sessions
+        .map((session) => String(session.project || "").trim())
+        .filter(Boolean)
+    )].slice(0, 8);
+    const options = $("#task-project-options");
+    if (options) {
+      options.innerHTML = projects
+        .map((project) => `<option value="${esc(project)}"></option>`)
+        .join("");
+    }
+    const wrap = $("#task-project-chips");
+    if (!wrap) return;
+    if (!projects.length) {
+      wrap.classList.add("hidden");
+      wrap.innerHTML = "";
+      return;
+    }
+    wrap.classList.remove("hidden");
+    const current = value("#task-project");
+    wrap.innerHTML = '<span class="project-chips-label">最近项目</span>' + projects
+      .map((project) => {
+        const active = project === current ? " active" : "";
+        return `<button type="button" class="project-chip${active}" data-project="${esc(project)}" title="${esc(project)}">${esc(project)}</button>`;
+      })
+      .join("");
+  }
+
   async function handleSessionAction(action, sessionId) {
     const session = sessionById(sessionId);
     if (!session) return;
@@ -467,7 +497,7 @@
   function resetTaskForm() {
     state.currentTaskId = null;
     state.currentSession = null;
-    setValue("#task-project", "");
+    setValue("#task-project", state.sessions[0]?.project || "");
     setValue("#task-name", "");
     setValue("#task-prd", "");
     setValue("#task-source", "");
@@ -485,6 +515,7 @@
     $("#task-eyebrow").textContent = "NEW SESSION";
     $("#task-heading").textContent = "配置本次任务";
     updateModeLabel();
+    renderProjectChips();
   }
 
   function openTask(session) {
@@ -511,6 +542,7 @@
       $("#task-eyebrow").textContent = "EDIT SESSION";
       $("#task-heading").textContent = `编辑会话 · ${session.name}`;
       updateModeLabel();
+      renderProjectChips();
     }
     showPage("task");
   }
@@ -536,7 +568,7 @@
   function collectTask() {
     return {
       id: state.currentTaskId || "",
-      project: value("#task-project") || "未命名项目",
+      project: value("#task-project") || state.currentSession?.project || "默认项目",
       name: value("#task-name") || "未命名会话",
       prd: value("#task-prd"),
       source_dir: value("#task-source"),
@@ -1203,6 +1235,13 @@
     });
     ["#task-prd", "#task-source", "#task-url", "#task-program"].forEach((selector) => {
       $(selector)?.addEventListener("input", updateModeLabel);
+    });
+    $("#task-project")?.addEventListener("input", renderProjectChips);
+    $("#task-project-chips")?.addEventListener("click", (event) => {
+      const chip = event.target.closest("[data-project]");
+      if (!chip) return;
+      setValue("#task-project", chip.dataset.project || "");
+      renderProjectChips();
     });
     $("#save-session-btn")?.addEventListener("click", () => saveTask(true));
     $("#start-task-btn")?.addEventListener("click", startTask);
