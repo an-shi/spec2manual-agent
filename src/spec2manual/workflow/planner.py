@@ -193,7 +193,14 @@ def llm_seed_plan(
         "表名和列名必须严格来自给定清单；外键必须用 generator=reference 并引用前面表的 alias；"
         "密码等敏感列用 constant；唯一列用 pattern 带 {seq}。无法确定的字段留给 auto，不要编造表。"
     )
-    result = llm.complete_json("extraction", SeedPlan, system=system, user=context, strict=False)
+    result = llm.complete_json(
+        "extraction",
+        SeedPlan,
+        system=system,
+        user=context,
+        strict=False,
+        max_tokens=8192,
+    )
     if result is None:
         return None
     plan = result.value

@@ -30,6 +30,8 @@ class DbSchemaInput(DbTargetInput):
 
 
 class ColumnRule(ToolModel):
+    model_config = ConfigDict(extra="ignore")
+
     generator: str = "auto"
     value: Any = None
     values: list[Any] = Field(default_factory=list)
@@ -49,6 +51,8 @@ class ColumnRule(ToolModel):
 
 
 class TableRule(ToolModel):
+    model_config = ConfigDict(extra="ignore")
+
     alias: str = ""
     count: int = Field(default=1, ge=1, le=500)
     columns: dict[str, ColumnRule] = Field(default_factory=dict)
@@ -57,6 +61,8 @@ class TableRule(ToolModel):
 
 
 class SeedPlan(ToolModel):
+    model_config = ConfigDict(extra="ignore")
+
     version: int = 1
     seed: int = 20261204
     prefix: str = "QA"

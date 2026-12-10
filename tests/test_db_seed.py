@@ -63,6 +63,30 @@ def db_env(tmp_path: Path):
     return config, service, db_path
 
 
+def test_seed_plan_tolerates_extra_llm_fields() -> None:
+    plan = SeedPlan.model_validate(
+        {
+            "version": 1,
+            "tables": {
+                "users": {
+                    "alias": "qa_user",
+                    "count": 1,
+                    "unexpected": "ignored",
+                    "columns": {
+                        "username": {
+                            "generator": "constant",
+                            "value": "qa",
+                            "count": 5,
+                        }
+                    },
+                }
+            },
+        }
+    )
+    assert plan.tables["users"].alias == "qa_user"
+    assert plan.tables["users"].columns["username"].value == "qa"
+
+
 def _plan() -> SeedPlan:
     return SeedPlan(
         seed=1,
