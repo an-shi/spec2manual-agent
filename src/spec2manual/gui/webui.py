@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 from collections import deque
 from datetime import datetime
 from pathlib import Path
@@ -344,11 +345,14 @@ class DesktopApi:
             )
             return {"ok": True, "session": self.get_session_chat(session.id)["session"], "run": self._run_snapshot()}
 
+        started = time.monotonic()
         try:
             decision, snapshot = self._chat_decision(session, workspace, text)
         except Exception as exc:
             self._append_message(session, f"模型调用失败：{exc}", "error")
             return {"ok": True, "session": self.get_session_chat(session.id)["session"], "run": self._run_snapshot()}
+        elapsed = time.monotonic() - started
+        self._append_message(session, f"思考 {elapsed:.1f} 秒", "thinking")
 
         self._apply_chat_fields(session, decision, workspace)
 

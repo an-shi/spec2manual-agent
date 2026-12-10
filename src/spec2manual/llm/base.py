@@ -49,6 +49,7 @@ class LlmResponse:
     raw: dict[str, Any] = field(default_factory=dict)
     degraded: bool = False
     warnings: list[str] = field(default_factory=list)
+    reasoning: str = ""
 
 
 class LlmProvider(ABC):

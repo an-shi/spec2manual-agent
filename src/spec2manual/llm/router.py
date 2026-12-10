@@ -213,6 +213,8 @@ class LlmService:
             response.model,
             response.usage.total_tokens,
         )
+        if response.reasoning:
+            logger.info("LLM 思考摘要（stage=%s）：%s", stage, clip_text(response.reasoning, 1800))
         return response
 
     def complete_json(
@@ -253,6 +255,7 @@ class LlmService:
             raw = response.text
             try:
                 result = parse_structured(raw, model_cls)
+                result.reasoning = getattr(response, "reasoning", "")
                 result.attempts = attempt
                 if result.repaired:
                     logger.info("结构化输出经修复后通过校验（stage=%s, attempt=%s）。", stage, attempt)

@@ -168,7 +168,8 @@ def test_chat_session_and_start_flow(tmp_path: Path, monkeypatch) -> None:
     assert chat["database_dsn"] == "sqlite:///data/test.db"
     assert chat["database_environment"] == "qa"
     assert chat["database_allow_writes"] is True
-    assert [message["role"] for message in chat["messages"]] == ["user", "assistant"]
+    assert [message["kind"] for message in chat["messages"]] == ["message", "thinking", "message"]
+    assert [message["role"] for message in chat["messages"]] == ["user", "assistant", "assistant"]
 
 
 def test_chat_without_ai_asks_for_configuration(tmp_path: Path, monkeypatch) -> None:

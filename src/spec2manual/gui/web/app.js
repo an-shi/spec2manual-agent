@@ -61,6 +61,7 @@
     chatSession: null,
     chatPolling: false,
     chatSending: false,
+    chatTraceOpened: false,
     autoSavePath: "",
     protocol: "chat",
     run: null,
@@ -841,6 +842,7 @@
     }
     state.chatSessionId = session.id;
     state.chatSession = session;
+    state.chatTraceOpened = false;
     showPage("chat");
     renderChat();
     if (session.status === "running") startChatPolling();
@@ -885,6 +887,9 @@
       messagesNode.innerHTML = messages.map((message) => {
         const role = message.role === "user" ? "user" : "assistant";
         const kind = message.kind || "message";
+        if (kind === "thinking") {
+          return `<div class="chat-thinking">${icon("clock")}<span>${esc(message.content || "思考")}</span></div>`;
+        }
         const avatar = role === "user" ? "message" : "spark";
         return `
           <div class="chat-msg ${role} ${kind}">
@@ -896,6 +901,7 @@
           </div>`;
       }).join("");
     }
+    renderChatTrace(session);
 
     const typing = $("#chat-typing");
     if (typing) typing.classList.toggle("hidden", !state.chatSending);
@@ -920,6 +926,33 @@
       const body = $(".chat-body");
       if (body) body.scrollTop = body.scrollHeight;
     }
+  }
+
+  function renderChatTrace(session) {
+    const trace = $("#chat-trace");
+    const body = $("#chat-trace-body");
+    const count = $("#chat-trace-count");
+    if (!trace || !body) return;
+    const run = state.run;
+    const logs = run && run.session_id === session.id ? (run.logs || []) : [];
+    const visible = logs.length > 0;
+    trace.classList.toggle("hidden", !visible);
+    if (!visible) {
+      body.innerHTML = "";
+      return;
+    }
+    if (count) count.textContent = `${logs.length} 条`;
+    body.innerHTML = logs.slice(-80).map((line) => {
+      let cls = "chat-trace-line";
+      if (/思考摘要|thinking/i.test(line)) cls += " thinking";
+      else if (/失败|error|exception|traceback/i.test(line)) cls += " error";
+      return `<div class="${cls}">${esc(line)}</div>`;
+    }).join("");
+    if (session.status === "running" && !state.chatTraceOpened) {
+      trace.open = true;
+      state.chatTraceOpened = true;
+    }
+    body.scrollTop = body.scrollHeight;
   }
 
   function autoResizeChatInput() {
@@ -970,6 +1003,7 @@
       renderChat();
       if (response.started || response.session?.status === "running") {
         state.autoSavePath = "";
+        state.chatTraceOpened = false;
         startChatPolling();
       }
     } catch (error) {

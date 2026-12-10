@@ -305,6 +305,7 @@ class OpenAICompatProvider(LlmProvider):
     def _parse_response(self, data: dict[str, Any]) -> LlmResponse:
         protocol = self.protocol
         text = ""
+        reasoning = ""
         usage = Usage()
         model = self.config.model
         try:
@@ -315,6 +316,19 @@ class OpenAICompatProvider(LlmProvider):
                     text = "\n".join(str(part.get("text", "")) for part in content if isinstance(part, dict))
                 else:
                     text = str(content or "")
+                message = choice.get("message") or {}
+                for key in ("reasoning_content", "reasoning"):
+                    value = message.get(key)
+                    if isinstance(value, str):
+                        reasoning = value
+                    elif isinstance(value, list):
+                        reasoning = "\n".join(
+                            str(part.get("text", ""))
+                            for part in value
+                            if isinstance(part, dict)
+                        )
+                    if reasoning:
+                        break
                 raw_usage = data.get("usage") or {}
                 usage = Usage(
                     int(raw_usage.get("prompt_tokens") or 0),
@@ -324,13 +338,30 @@ class OpenAICompatProvider(LlmProvider):
                 model = str(data.get("model") or model)
             elif protocol == "responses":
                 text = str(data.get("output_text") or "")
-                if not text:
-                    chunks = []
-                    for item in data.get("output", []) or []:
+                text_chunks = []
+                reasoning_chunks = []
+                for item in data.get("output", []) or []:
+                    item_type = str(item.get("type") or "")
+                    if item_type == "reasoning":
+                        for summary in item.get("summary", []) or []:
+                            if isinstance(summary, dict) and summary.get("text"):
+                                reasoning_chunks.append(str(summary.get("text")))
                         for part in item.get("content", []) or []:
-                            if part.get("type") in {"output_text", "text"}:
-                                chunks.append(str(part.get("text", "")))
-                    text = "\n".join(chunks)
+                            if isinstance(part, dict) and part.get("type") in {
+                                "reasoning_text", "summary_text", "text"
+                            }:
+                                reasoning_chunks.append(str(part.get("text", "")))
+                        if isinstance(item.get("reasoning"), str):
+                            reasoning_chunks.append(item["reasoning"])
+                    else:
+                        for part in item.get("content", []) or []:
+                            if isinstance(part, dict) and part.get("type") in {"output_text", "text"}:
+                                text_chunks.append(str(part.get("text", "")))
+                if not text:
+                    text = "\n".join(text_chunks)
+                reasoning = "\n".join(part for part in reasoning_chunks if part.strip())
+                if not reasoning and isinstance(data.get("reasoning"), str):
+                    reasoning = data["reasoning"]
                 raw_usage = data.get("usage") or {}
                 usage = Usage(
                     int(raw_usage.get("input_tokens") or 0),
@@ -340,10 +371,14 @@ class OpenAICompatProvider(LlmProvider):
                 model = str(data.get("model") or model)
             elif protocol == "anthropic":
                 chunks = []
+                thinking_chunks = []
                 for block in data.get("content", []) or []:
                     if block.get("type") == "text":
                         chunks.append(str(block.get("text", "")))
+                    elif block.get("type") == "thinking":
+                        thinking_chunks.append(str(block.get("thinking", "")))
                 text = "\n".join(chunks)
+                reasoning = "\n".join(thinking_chunks)
                 raw_usage = data.get("usage") or {}
                 usage = Usage(
                     int(raw_usage.get("input_tokens") or 0),
@@ -353,8 +388,15 @@ class OpenAICompatProvider(LlmProvider):
                 model = str(data.get("model") or model)
             elif protocol == "gemini":
                 candidate = (data.get("candidates") or [{}])[0]
-                chunks = [str(part.get("text", "")) for part in (candidate.get("content", {}).get("parts", []) or [])]
+                chunks = []
+                thinking_chunks = []
+                for part in (candidate.get("content", {}).get("parts", []) or []):
+                    if part.get("thought"):
+                        thinking_chunks.append(str(part.get("text", "")))
+                    else:
+                        chunks.append(str(part.get("text", "")))
                 text = "\n".join(chunks)
+                reasoning = "\n".join(thinking_chunks)
                 raw_usage = data.get("usageMetadata") or {}
                 usage = Usage(
                     int(raw_usage.get("promptTokenCount") or 0),
@@ -366,7 +408,14 @@ class OpenAICompatProvider(LlmProvider):
             raise LlmError(f"LLM 返回结构异常：{clip_text(str(redact(data)), 800)}") from exc
         if not text:
             logger.warning("LLM 返回空文本（provider=%s, protocol=%s）", self.name, protocol)
-        return LlmResponse(text=text, model=model, provider=self.name, usage=usage, raw=data)
+        return LlmResponse(
+            text=text,
+            model=model,
+            provider=self.name,
+            usage=usage,
+            raw=data,
+            reasoning=reasoning,
+        )
 
     # ------------------------------------------------------------------ models
     def list_models(self) -> list[str]:

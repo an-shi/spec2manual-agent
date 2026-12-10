@@ -76,6 +76,62 @@ class _MockLlm(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
 
+def test_provider_reasoning_is_extracted() -> None:
+    chat = OpenAICompatProvider("test", ProviderConfig(type="cloud", protocol="chat", model="m"))
+    response = chat._parse_response(
+        {
+            "choices": [{"message": {"content": "OK", "reasoning_content": "先分析再回答"}}],
+            "usage": {},
+        }
+    )
+    assert response.reasoning == "先分析再回答"
+
+    responses = OpenAICompatProvider("test", ProviderConfig(type="cloud", protocol="responses", model="m"))
+    response = responses._parse_response(
+        {
+            "output_text": "OK",
+            "output": [
+                {"type": "reasoning", "summary": [{"type": "summary_text", "text": "先检查工作区"}]},
+                {"type": "message", "content": [{"type": "output_text", "text": "OK"}]},
+            ],
+            "usage": {},
+        }
+    )
+    assert response.reasoning == "先检查工作区"
+    assert response.text == "OK"
+
+    anthropic = OpenAICompatProvider("test", ProviderConfig(type="cloud", protocol="anthropic", model="m"))
+    response = anthropic._parse_response(
+        {
+            "content": [
+                {"type": "thinking", "thinking": "先拆解需求"},
+                {"type": "text", "text": "OK"},
+            ],
+            "usage": {},
+        }
+    )
+    assert response.reasoning == "先拆解需求"
+
+    gemini = OpenAICompatProvider("test", ProviderConfig(type="cloud", protocol="gemini", model="m"))
+    response = gemini._parse_response(
+        {
+            "candidates": [
+                {
+                    "content": {
+                        "parts": [
+                            {"text": "先分析页面", "thought": True},
+                            {"text": "OK"},
+                        ]
+                    }
+                }
+            ],
+            "usageMetadata": {},
+        }
+    )
+    assert response.reasoning == "先分析页面"
+    assert response.text == "OK"
+
+
 def test_opencode_go_adds_session_and_agent_headers() -> None:
     config = ProviderConfig(
         type="cloud",

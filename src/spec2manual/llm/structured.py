@@ -25,6 +25,7 @@ class StructuredResult(Generic[T]):
     attempts: int = 1
     repaired: bool = False
     warnings: list[str] = field(default_factory=list)
+    reasoning: str = ""
 
 
 def _remove_trailing_commas(text: str) -> str:
