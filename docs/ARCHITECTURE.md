@@ -53,7 +53,7 @@ flowchart LR
 
 ### 3.0 桌面壳（`gui/`）
 
-桌面界面由 `gui/webui.py` 暴露 `js_api`，`gui/web/` 中的 HTML/CSS/JS 负责渲染；任务仍在 Python 线程中执行，页面只轮询快照。PySide6 与 Tkinter 是兼容回退，不是默认入口。
+桌面界面由 `gui/webui.py` 暴露 `js_api`，`gui/web/` 中的 HTML/CSS/JS 负责渲染；任务仍在 Python 线程中执行，页面只轮询快照。项目文件夹持久化在 `desktop_projects.json`，会话通过 `project` 字段归档；PySide6 与 Tkinter 是兼容回退，不是默认入口。
 
 ### 3.1 配置层（`config.py`）
 

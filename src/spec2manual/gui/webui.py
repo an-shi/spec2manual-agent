@@ -19,6 +19,7 @@ from typing import Any
 
 from spec2manual.bundle import create_delivery_zip
 from spec2manual.config import AppConfig, LlmConfig, ProviderConfig, load_config, save_config
+from spec2manual.gui.projects import ProjectStore
 from spec2manual.gui.sessions import SessionRecord, SessionStore
 from spec2manual.llm.openai_compat import OpenAICompatProvider
 from spec2manual.llm.router import LlmService, provider_reachable
@@ -85,6 +86,8 @@ class DesktopApi:
         self._config_path = config_path
         self._config = self._load_config()
         self._store = SessionStore()
+        self._projects = ProjectStore()
+        self._sync_projects()
         self._window: Any = None
         self._run_thread: threading.Thread | None = None
         self._run_lock = threading.Lock()
@@ -152,19 +155,74 @@ class DesktopApi:
         }
 
     # ------------------------------------------------------------------ bootstrap
-    def get_initial_state(self) -> dict[str, Any]:
+    def _sync_projects(self) -> None:
+        self._projects.ensure_for_sessions(self._store.list())
+
+    def _session_payload(self) -> list[dict[str, Any]]:
         sessions = []
         for session in self._store.list():
             data = session.model_dump()
             data["mode_label"] = session.mode_label
             sessions.append(data)
+        return sessions
+
+    def _project_payload(self) -> list[dict[str, Any]]:
+        sessions = self._store.list()
+        counts: dict[str, int] = {}
+        latest: dict[str, str] = {}
+        for session in sessions:
+            counts[session.project] = counts.get(session.project, 0) + 1
+            if session.updated_at > latest.get(session.project, ""):
+                latest[session.project] = session.updated_at
+        payload = []
+        for project in self._projects.list():
+            data = project.model_dump()
+            data["session_count"] = counts.get(project.name, 0)
+            data["last_updated"] = latest.get(project.name, project.updated_at)
+            payload.append(data)
+        return payload
+
+    def get_initial_state(self) -> dict[str, Any]:
+        self._sync_projects()
         return {
-            "sessions": sessions,
+            "sessions": self._session_payload(),
+            "projects": self._project_payload(),
             "config": self._provider_summary(),
             "ai": self._ai_detail(),
             "run": self._run_snapshot(),
             "home": str(app_home()),
         }
+
+    def add_project(self, path: str) -> dict[str, Any]:
+        try:
+            project = self._projects.create_from_path(path)
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+        return {
+            "ok": True,
+            "project": project.model_dump(),
+            "projects": self._project_payload(),
+            "sessions": self._session_payload(),
+        }
+
+    def rename_project(self, old_name: str, new_name: str) -> dict[str, Any]:
+        try:
+            project = self._projects.rename(old_name, new_name)
+            self._store.rename_project(old_name, project.name)
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+        return {
+            "ok": True,
+            "project": project.model_dump(),
+            "projects": self._project_payload(),
+            "sessions": self._session_payload(),
+        }
+
+    def delete_project(self, name: str) -> dict[str, Any]:
+        if any(session.project == name for session in self._store.list()):
+            return {"ok": False, "error": "项目下仍有会话，不能删除。"}
+        self._projects.remove(name)
+        return {"ok": True, "projects": self._project_payload()}
 
     def get_run_snapshot(self) -> dict[str, Any]:
         return self._run_snapshot()
@@ -240,6 +298,8 @@ class DesktopApi:
         session = self._store.get(session_id) if session_id else None
         if session is None:
             session = SessionRecord()
+        if not str(payload.get("project", "")).strip() and session.project:
+            payload = {**payload, "project": session.project}
         for field in (
             "name", "project", "prd", "source_dir", "url", "program", "operation_path",
             "seed_plan", "target_start_command", "target_cwd", "target_health_path",
@@ -248,12 +308,19 @@ class DesktopApi:
             setattr(session, field, str(payload.get(field, "")).strip())
         session.program_args = [item for item in str(payload.get("program_args", "")).split() if item]
         session.database_allow_writes = bool(payload.get("database_allow_writes"))
+        session.project = session.project.strip() or "默认项目"
+        self._projects.ensure(session.project, path=session.source_dir)
+        self._projects.touch(session.project)
         session = self._store.upsert(session)
-        return {"ok": True, "session": {**session.model_dump(), "mode_label": session.mode_label}}
+        return {
+            "ok": True,
+            "session": {**session.model_dump(), "mode_label": session.mode_label},
+            "projects": self._project_payload(),
+        }
 
     def delete_session(self, session_id: str) -> dict[str, Any]:
         self._store.delete(session_id)
-        return {"ok": True}
+        return {"ok": True, "projects": self._project_payload()}
 
     def choose_file(self, kind: str) -> str:
         try:
@@ -344,6 +411,7 @@ class DesktopApi:
         session.status = "running"
         session.error = ""
         self._store.upsert(session)
+        self._projects.touch(session.project)
         self._run_thread = threading.Thread(target=self._run_worker, args=(self._config_for(session), session), daemon=True)
         self._run_thread.start()
         return {"ok": True, "session_id": session.id}

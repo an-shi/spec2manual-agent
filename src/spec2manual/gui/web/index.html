@@ -50,17 +50,18 @@
         </div>
       </div>
 
-      <div class="nav-label">工作台</div>
+      <div class="project-section">
+        <div class="project-head">
+          <span class="project-heading">项目</span>
+          <button class="project-add" id="add-project-btn" type="button" title="添加项目文件夹">
+            <svg class="icon"><use href="#i-plus"/></svg>
+          </button>
+        </div>
+        <div class="project-list" id="project-list"></div>
+      </div>
+
+      <div class="nav-label nav-label-bottom">工作台</div>
       <nav class="nav">
-        <button class="nav-item active" data-page="sessions">
-          <span class="nav-icon"><svg class="icon"><use href="#i-grid"/></svg></span>
-          <span class="nav-text">会话</span>
-          <span class="nav-badge" id="nav-session-count">0</span>
-        </button>
-        <button class="nav-item" data-page="task">
-          <span class="nav-icon"><svg class="icon"><use href="#i-plus"/></svg></span>
-          <span class="nav-text">新建任务</span>
-        </button>
         <button class="nav-item" data-page="settings">
           <span class="nav-icon"><svg class="icon"><use href="#i-settings"/></svg></span>
           <span class="nav-text">设置</span>
@@ -118,7 +119,7 @@
           </button>
           <button class="btn btn-primary" data-page="task">
             <svg class="icon"><use href="#i-plus"/></svg>
-            <span>新建任务</span>
+            <span>新建会话</span>
           </button>
         </div>
       </header>
@@ -134,10 +135,10 @@
 
       <div class="page-container">
         <section class="page active" id="page-sessions">
-          <div class="stats-grid">
+          <div class="stats-grid" id="sessions-stats">
             <article class="stat-card">
               <div class="stat-icon indigo"><svg class="icon"><use href="#i-layers"/></svg></div>
-              <div class="stat-body"><span>全部会话</span><strong id="stat-sessions">0</strong><small>按项目归档</small></div>
+              <div class="stat-body"><span>本项目会话</span><strong id="stat-sessions">0</strong><small>当前项目归档</small></div>
             </article>
             <article class="stat-card">
               <div class="stat-icon green"><svg class="icon"><use href="#i-check"/></svg></div>
@@ -145,19 +146,34 @@
             </article>
             <article class="stat-card">
               <div class="stat-icon amber"><svg class="icon"><use href="#i-folder"/></svg></div>
-              <div class="stat-body"><span>项目数</span><strong id="stat-projects">0</strong><small>独立工作区</small></div>
+              <div class="stat-body"><span>全部项目</span><strong id="stat-projects">0</strong><small>已选择文件夹</small></div>
             </article>
             <article class="stat-card">
               <div class="stat-icon ink"><svg class="icon"><use href="#i-clock"/></svg></div>
-              <div class="stat-body"><span>最近活动</span><strong class="stat-time" id="stat-last">—</strong><small>最后更新时间</small></div>
+              <div class="stat-body"><span>最近活动</span><strong class="stat-time" id="stat-last">—</strong><small>本项目最后更新</small></div>
             </article>
           </div>
 
-          <div class="card sessions-card">
+          <div class="card hidden" id="project-empty">
+            <div class="empty-state project-empty-state">
+              <div class="empty-visual">
+                <span class="empty-ring"></span>
+                <span class="empty-glyph"><svg class="icon"><use href="#i-folder"/></svg></span>
+              </div>
+              <h3>先选择一个项目文件夹</h3>
+              <p>项目文件夹会作为默认源码目录；同一项目下可以创建多个会话，分别验收不同功能。</p>
+              <button class="btn btn-primary" id="empty-add-project-btn" type="button">
+                <svg class="icon"><use href="#i-folder"/></svg>
+                <span>选择项目文件夹</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="card sessions-card" id="sessions-card">
             <div class="card-head">
               <div>
-                <p class="eyebrow">PROJECT ARCHIVE</p>
-                <h2>项目 / 会话</h2>
+                <p class="eyebrow">SESSION ARCHIVE</p>
+                <h2>会话记录</h2>
               </div>
               <div class="card-head-actions">
                 <span class="count-pill" id="session-count">0 个会话</span>
@@ -168,7 +184,6 @@
               <table class="session-table" id="session-table">
                 <thead>
                   <tr>
-                    <th class="col-project">项目</th>
                     <th>会话</th>
                     <th>输入模式</th>
                     <th>状态</th>
@@ -183,9 +198,9 @@
                   <span class="empty-ring"></span>
                   <span class="empty-glyph"><svg class="icon"><use href="#i-spark"/></svg></span>
                 </div>
-                <h3>还没有会话</h3>
-                <p>从「新建任务」开始。支持 PRD + 网址、PRD + 源码、仅源码和桌面程序。</p>
-                <button class="btn btn-primary" data-page="task">创建第一个会话</button>
+                <h3 id="session-empty-title">这个项目还没有会话</h3>
+                <p id="session-empty-text">从「新建会话」开始。支持 PRD + 网址、PRD + 源码、仅源码和桌面程序。</p>
+                <button class="btn btn-primary" data-page="task">新建第一个会话</button>
               </div>
             </div>
           </div>
@@ -203,17 +218,21 @@
               </div>
 
               <div class="form-section">
-                <div class="section-head"><h3>会话</h3><span>项目用于归档多个会话，会话名称用于区分本次运行</span></div>
-                <div class="form-grid two">
-                  <label class="field">所属项目
-                    <input id="task-project" list="task-project-options" placeholder="选择已有项目，或直接输入新项目" />
-                    <datalist id="task-project-options"></datalist>
-                  </label>
-                  <label class="field">会话名称
-                    <input id="task-name" placeholder="例如：验收环境 · 任务闭环" />
-                  </label>
+                <div class="section-head"><h3>项目</h3><span>项目文件夹会作为默认源码目录</span></div>
+                <div class="project-context" id="task-project-context">
+                  <span class="project-context-icon"><svg class="icon"><use href="#i-folder"/></svg></span>
+                  <div class="project-context-copy">
+                    <strong id="task-project-name">未选择项目</strong>
+                    <small id="task-project-path">先从左侧选择一个项目文件夹</small>
+                  </div>
+                  <button class="btn btn-sm" id="task-open-project-btn" type="button">
+                    <svg class="icon"><use href="#i-folder"/></svg>
+                    <span>打开文件夹</span>
+                  </button>
                 </div>
-                <div class="project-chips" id="task-project-chips" aria-label="已有项目"></div>
+                <label class="field">会话名称
+                  <input id="task-name" placeholder="例如：验收环境 · 任务闭环" />
+                </label>
               </div>
 
               <div class="form-section">
@@ -550,6 +569,9 @@
       <div class="modal-icon" id="modal-icon"><svg class="icon"><use href="#i-alert"/></svg></div>
       <h3 id="modal-title">提示</h3>
       <p id="modal-message"></p>
+      <div class="modal-input-wrap hidden" id="modal-input-wrap">
+        <input id="modal-input" autocomplete="off" />
+      </div>
       <div class="modal-actions">
         <button class="btn btn-ghost" id="modal-cancel">取消</button>
         <button class="btn btn-primary" id="modal-confirm">确定</button>

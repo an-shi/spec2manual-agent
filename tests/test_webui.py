@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from spec2manual.gui.sessions import SessionRecord, SessionStore
 from spec2manual.gui.webui import DesktopApi
 
 
@@ -18,7 +19,7 @@ def test_initial_state_is_json_safe_and_has_no_public_state(tmp_path: Path, monk
     api = _api(tmp_path, monkeypatch)
     state = api.get_initial_state()
 
-    assert set(state) == {"sessions", "config", "ai", "run", "home"}
+    assert set(state) == {"sessions", "projects", "config", "ai", "run", "home"}
     assert state["home"] == str(tmp_path)
     assert state["run"]["status"] == "idle"
     assert json.dumps(state, ensure_ascii=False)
@@ -57,9 +58,67 @@ def test_session_roundtrip(tmp_path: Path, monkeypatch) -> None:
     assert session["id"]
     assert session["mode_label"] == "PRD + 网址"
     assert api.get_initial_state()["sessions"][0]["name"] == "验收会话"
+    projects = api.get_initial_state()["projects"]
+    assert [project["name"] for project in projects] == ["示例项目"]
 
     api.delete_session(session["id"])
     assert api.get_initial_state()["sessions"] == []
+
+
+def test_project_folder_and_rename(tmp_path: Path, monkeypatch) -> None:
+    api = _api(tmp_path, monkeypatch)
+    project_dir = tmp_path / "workspace" / "DemoApp"
+    project_dir.mkdir(parents=True)
+
+    added = api.add_project(str(project_dir))
+    assert added["ok"] is True
+    assert added["project"]["name"] == "DemoApp"
+    assert added["project"]["path"] == str(project_dir)
+    assert added["projects"][0]["name"] == "DemoApp"
+
+    saved = api.save_session(
+        {
+            "project": "DemoApp",
+            "name": "首次验收",
+            "prd": "",
+            "source_dir": str(project_dir),
+            "url": "",
+            "program": "",
+            "program_args": "",
+            "operation_path": "",
+            "seed_plan": "",
+            "target_start_command": "",
+            "target_cwd": "",
+            "target_health_path": "",
+            "database_dsn": "",
+            "database_environment": "test",
+            "database_allow_writes": False,
+        }
+    )
+    assert saved["ok"] is True
+    assert saved["projects"][0]["session_count"] == 1
+
+    renamed = api.rename_project("DemoApp", "DemoApp 2")
+    assert renamed["ok"] is True
+    assert renamed["project"]["name"] == "DemoApp 2"
+    assert renamed["sessions"][0]["project"] == "DemoApp 2"
+
+    blocked = api.delete_project("DemoApp 2")
+    assert blocked["ok"] is False
+    assert "会话" in blocked["error"]
+
+
+def test_legacy_sessions_are_grouped_into_projects(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("SPEC2MANUAL_HOME", str(tmp_path))
+    project_dir = tmp_path / "legacy-app"
+    project_dir.mkdir()
+    SessionStore().upsert(SessionRecord(project="LegacyApp", name="旧会话", source_dir=str(project_dir)))
+
+    api = DesktopApi()
+    state = api.get_initial_state()
+    assert [project["name"] for project in state["projects"]] == ["LegacyApp"]
+    assert state["projects"][0]["path"] == str(project_dir)
+    assert state["projects"][0]["session_count"] == 1
 
 
 def test_settings_roundtrip(tmp_path: Path, monkeypatch) -> None:

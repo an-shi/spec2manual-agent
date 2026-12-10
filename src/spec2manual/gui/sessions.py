@@ -101,3 +101,14 @@ class SessionStore:
 
     def delete(self, session_id: str) -> None:
         self._save([item for item in self._load() if item.id != session_id])
+
+    def rename_project(self, old_name: str, new_name: str) -> None:
+        sessions = self._load()
+        changed = False
+        for session in sessions:
+            if session.project == old_name:
+                session.project = new_name
+                session.updated_at = utc_now_iso()
+                changed = True
+        if changed:
+            self._save(sessions)

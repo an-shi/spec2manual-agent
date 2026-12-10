@@ -58,6 +58,8 @@
     eventsBound: false,
     page: "sessions",
     sessions: [],
+    projects: [],
+    selectedProject: "",
     config: {},
     ai: { ready: false, message: "AI 模型尚未配置" },
     home: "",
@@ -72,6 +74,7 @@
     runStartedAt: 0,
     runSessionName: "",
     modalResolver: null,
+    modalMode: "confirm",
   };
 
   const icon = (name) => `<svg class="icon"><use href="#i-${name}"/></svg>`;
@@ -167,20 +170,6 @@
     return ["failed", "error"].includes(String(status || "").toLowerCase());
   }
 
-  function projectColors(name) {
-    const palettes = [
-      ["#eeeefe", "#4f52d9"],
-      ["#e7f5ed", "#147a54"],
-      ["#fff3d6", "#8a5a00"],
-      ["#fdeceb", "#a52a22"],
-      ["#edf2f8", "#38506d"],
-      ["#f5edff", "#6c3fb3"],
-    ];
-    let hash = 0;
-    for (const char of String(name || "?")) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
-    return palettes[hash % palettes.length];
-  }
-
   function sessionById(sessionId) {
     return state.sessions.find((session) => session.id === sessionId) || null;
   }
@@ -189,6 +178,40 @@
     const index = state.sessions.findIndex((item) => item.id === session.id);
     if (index >= 0) state.sessions[index] = session;
     else state.sessions.unshift(session);
+  }
+
+  function currentProject() {
+    return state.projects.find((project) => project.name === state.selectedProject) || null;
+  }
+
+  function projectSessions(name = state.selectedProject) {
+    return (state.sessions || []).filter((session) => session.project === name);
+  }
+
+  function setSelectedProject(name) {
+    if (name && !state.projects.some((project) => project.name === name)) return;
+    state.selectedProject = name || "";
+    try {
+      if (state.selectedProject) localStorage.setItem("spec2manual.project", state.selectedProject);
+      else localStorage.removeItem("spec2manual.project");
+    } catch (error) {
+      // localStorage can be unavailable in private webviews; selection still works in memory.
+    }
+    renderProjects();
+    renderSessions();
+    updatePageHeader();
+    updateTaskProjectContext();
+  }
+
+  function selectInitialProject() {
+    let saved = "";
+    try {
+      saved = localStorage.getItem("spec2manual.project") || "";
+    } catch (error) {
+      saved = "";
+    }
+    const exists = state.projects.some((project) => project.name === saved);
+    state.selectedProject = exists ? saved : (state.projects[0]?.name || "");
   }
 
   /* ------------------------------------------------------------------ boot */
@@ -238,6 +261,7 @@
 
   function applyState(data, { initial = false } = {}) {
     state.sessions = Array.isArray(data.sessions) ? data.sessions : [];
+    state.projects = Array.isArray(data.projects) ? data.projects : [];
     state.config = data.config || state.config || {};
     state.ai = data.ai || { ready: false, message: "AI 模型尚未配置" };
     state.home = data.home || state.home;
@@ -245,6 +269,12 @@
       state.run = data.run;
     }
 
+    if (initial) selectInitialProject();
+    if (!state.projects.some((project) => project.name === state.selectedProject)) {
+      state.selectedProject = state.projects[0]?.name || "";
+    }
+
+    renderProjects();
     renderSessions();
     renderAi();
     renderHeaderRun();
@@ -266,8 +296,12 @@
   }
 
   /* ------------------------------------------------------------------ navigation */
-  function navigate(page) {
+  async function navigate(page) {
     if (page === "task") {
+      if (!currentProject()) {
+        const project = await addProject();
+        if (!project) return;
+      }
       openTask(null);
       return;
     }
@@ -280,12 +314,37 @@
     state.page = page;
     $$(".page").forEach((node) => node.classList.toggle("active", node.id === `page-${page}`));
     $$(".nav-item").forEach((node) => node.classList.toggle("active", node.dataset.page === page));
-    const meta = PAGE_META[page];
-    $("#page-eyebrow").textContent = meta.eyebrow;
-    $("#page-title").textContent = meta.title;
-    $("#page-subtitle").textContent = meta.subtitle;
-    document.title = `${meta.title} · Spec2Manual Agent`;
+    updatePageHeader();
     $("#main")?.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function updatePageHeader() {
+    const project = currentProject();
+    let eyebrow = PAGE_META[state.page]?.eyebrow || "WORKSPACE";
+    let title = PAGE_META[state.page]?.title || "";
+    let subtitle = PAGE_META[state.page]?.subtitle || "";
+    if (state.page === "sessions") {
+      if (project) {
+        const count = projectSessions(project.name).length;
+        eyebrow = "PROJECT / SESSIONS";
+        title = project.name;
+        subtitle = `${count} 个会话${project.path ? ` · ${project.path}` : " · 未绑定文件夹"}`;
+      } else {
+        eyebrow = "WORKSPACE / PROJECTS";
+        title = "项目";
+        subtitle = "选择项目文件夹，开始第一个会话";
+      }
+    } else if (state.page === "task") {
+      eyebrow = "PROJECT / NEW SESSION";
+      title = state.currentTaskId ? "编辑会话" : "新建会话";
+      subtitle = project
+        ? `项目：${project.name}${project.path ? ` · ${project.path}` : ""}`
+        : "请先选择项目文件夹";
+    }
+    $("#page-eyebrow").textContent = eyebrow;
+    $("#page-title").textContent = title;
+    $("#page-subtitle").textContent = subtitle;
+    document.title = `${title} · Spec2Manual Agent`;
   }
 
   /* ------------------------------------------------------------------ AI state */
@@ -354,34 +413,125 @@
     updateConnectionAside();
   }
 
+  /* ------------------------------------------------------------------ projects */
+  function renderProjects() {
+    const list = $("#project-list");
+    if (!list) return;
+    if (!state.projects.length) {
+      list.innerHTML = '<div class="project-list-empty">还没有项目<br>点击上方 + 选择项目文件夹</div>';
+      return;
+    }
+    list.innerHTML = state.projects.map((project) => {
+      const active = project.name === state.selectedProject ? " active" : "";
+      const count = project.session_count ?? projectSessions(project.name).length;
+      const path = project.path || "";
+      return `
+        <div class="project-item${active}" title="${esc(path || project.name)}">
+          <button type="button" class="project-select" data-project="${esc(project.name)}">
+            <span class="project-folder">${icon("folder")}</span>
+            <span class="project-name">${esc(project.name)}</span>
+            <span class="project-count">${count}</span>
+          </button>
+          <button type="button" class="project-edit" data-edit-project="${esc(project.name)}" title="重命名项目">
+            ${icon("edit")}
+          </button>
+        </div>`;
+    }).join("");
+  }
+
+  async function addProject() {
+    let path = "";
+    try {
+      path = await call("choose_file", "dir");
+    } catch (error) {
+      toast(errorText(error), "error", "打开文件夹失败");
+      return null;
+    }
+    if (!path) return null;
+    try {
+      const response = await call("add_project", path);
+      if (!response?.ok || !response.project) throw new Error(response?.error || "添加项目失败");
+      state.projects = response.projects || state.projects;
+      state.sessions = response.sessions || state.sessions;
+      setSelectedProject(response.project.name);
+      if (state.page !== "sessions") showPage("sessions");
+      toast(`项目「${response.project.name}」已加入`, "success", "项目已添加");
+      return response.project;
+    } catch (error) {
+      toast(errorText(error), "error", "添加项目失败");
+      return null;
+    }
+  }
+
+  async function renameProject(name) {
+    const next = await showPrompt({
+      title: "重命名项目",
+      message: "项目名称只影响工作台归档，不会修改磁盘文件夹。",
+      value: name,
+      placeholder: "输入项目名称",
+      confirmText: "保存",
+      tone: "warn",
+    });
+    if (!next || next === name) return;
+    try {
+      const response = await call("rename_project", name, next);
+      if (!response?.ok) throw new Error(response?.error || "重命名失败");
+      state.projects = response.projects || state.projects;
+      state.sessions = response.sessions || state.sessions;
+      setSelectedProject(response.project?.name || next);
+      renderProjects();
+      renderSessions();
+      updateTaskProjectContext();
+      toast("项目已重命名", "success");
+    } catch (error) {
+      toast(errorText(error), "error", "重命名失败");
+    }
+  }
+
   /* ------------------------------------------------------------------ sessions */
   function renderSessions() {
-    renderProjectChips();
-    const sessions = state.sessions || [];
-    const completed = sessions.filter((session) => isSuccessStatus(session.status)).length;
-    const projects = new Set(sessions.map((session) => session.project || "未命名项目"));
-    const latest = sessions[0]?.updated_at;
+    const project = currentProject();
+    const sessions = project ? projectSessions(project.name) : [];
+    const stats = $("#sessions-stats");
+    const projectEmpty = $("#project-empty");
+    const card = $("#sessions-card");
+    const table = $("#session-table");
+    const empty = $("#session-empty");
+    const body = $("#session-body");
 
+    if (!project) {
+      stats?.classList.add("hidden");
+      card?.classList.add("hidden");
+      projectEmpty?.classList.remove("hidden");
+      if (body) body.innerHTML = "";
+      const count = $("#session-count");
+      if (count) count.textContent = "0 个会话";
+      if (state.page === "sessions") updatePageHeader();
+      return;
+    }
+
+    stats?.classList.remove("hidden");
+    card?.classList.remove("hidden");
+    projectEmpty?.classList.add("hidden");
+
+    const completed = sessions.filter((session) => isSuccessStatus(session.status)).length;
+    const latest = sessions[0]?.updated_at;
     const setStat = (selector, next) => {
       const node = $(selector);
       if (node) node.textContent = next;
     };
     setStat("#stat-sessions", String(sessions.length));
     setStat("#stat-completed", String(completed));
-    setStat("#stat-projects", String(projects.size));
+    setStat("#stat-projects", String(state.projects.length));
     setStat("#stat-last", latest ? formatDate(latest) : "—");
     setStat("#session-count", `${sessions.length} 个会话`);
-    setStat("#nav-session-count", String(sessions.length));
 
-    const table = $("#session-table");
-    const empty = $("#session-empty");
-    const body = $("#session-body");
     if (!body) return;
-
     if (!sessions.length) {
       table?.classList.add("hidden");
       empty?.classList.remove("hidden");
       body.innerHTML = "";
+      updatePageHeader();
       return;
     }
 
@@ -391,12 +541,9 @@
     const running = Boolean(state.run?.running);
     body.innerHTML = sessions.map((session) => {
       const status = statusMeta(session.status);
-      const [bg, fg] = projectColors(session.project);
-      const initial = String(session.project || "?").trim().slice(0, 1).toUpperCase();
       const mode = session.mode_label || "未配置";
       const runLabel = session.run_id ? `run ${session.run_id}` : "尚未运行";
-      const canRun = !running;
-      const runAction = canRun
+      const runAction = !running
         ? `<button type="button" class="row-action primary" data-action="run" data-id="${esc(session.id)}" title="运行任务">${icon("play")}</button>`
         : `<span class="row-action primary disabled" title="已有任务正在运行">${icon("play")}</span>`;
       const openRunAction = session.run_dir
@@ -407,12 +554,6 @@
         : `<span class="row-action disabled" title="暂无交付包">${icon("archive")}</span>`;
       return `
         <tr data-id="${esc(session.id)}" title="${esc(session.error || "")}">
-          <td>
-            <div class="project-cell">
-              <span class="project-avatar" style="background:${bg};color:${fg}">${esc(initial)}</span>
-              <span class="project-name">${esc(session.project || "未命名项目")}</span>
-            </div>
-          </td>
           <td>
             <span class="session-name">${esc(session.name || "未命名会话")}</span>
             <span class="session-sub">${esc(runLabel)}</span>
@@ -431,35 +572,7 @@
           </td>
         </tr>`;
     }).join("");
-  }
-
-  function renderProjectChips() {
-    const projects = [...new Set(
-      state.sessions
-        .map((session) => String(session.project || "").trim())
-        .filter(Boolean)
-    )].slice(0, 8);
-    const options = $("#task-project-options");
-    if (options) {
-      options.innerHTML = projects
-        .map((project) => `<option value="${esc(project)}"></option>`)
-        .join("");
-    }
-    const wrap = $("#task-project-chips");
-    if (!wrap) return;
-    if (!projects.length) {
-      wrap.classList.add("hidden");
-      wrap.innerHTML = "";
-      return;
-    }
-    wrap.classList.remove("hidden");
-    const current = value("#task-project");
-    wrap.innerHTML = '<span class="project-chips-label">最近项目</span>' + projects
-      .map((project) => {
-        const active = project === current ? " active" : "";
-        return `<button type="button" class="project-chip${active}" data-project="${esc(project)}" title="${esc(project)}">${esc(project)}</button>`;
-      })
-      .join("");
+    updatePageHeader();
   }
 
   async function handleSessionAction(action, sessionId) {
@@ -482,9 +595,11 @@
       });
       if (!ok) return;
       try {
-        await call("delete_session", session.id);
+        const response = await call("delete_session", session.id);
         state.sessions = state.sessions.filter((item) => item.id !== session.id);
+        state.projects = response?.projects || state.projects;
         if (state.currentTaskId === session.id) resetTaskForm();
+        renderProjects();
         renderSessions();
         toast("会话已删除", "success");
       } catch (error) {
@@ -494,13 +609,25 @@
   }
 
   /* ------------------------------------------------------------------ task */
+  function updateTaskProjectContext() {
+    const project = currentProject();
+    const name = $("#task-project-name");
+    const path = $("#task-project-path");
+    const open = $("#task-open-project-btn");
+    if (name) name.textContent = project?.name || "未选择项目";
+    if (path) {
+      path.textContent = project?.path || (project ? "未绑定文件夹" : "先从左侧选择一个项目文件夹");
+      path.title = project?.path || "";
+    }
+    if (open) open.disabled = !project?.path;
+  }
+
   function resetTaskForm() {
     state.currentTaskId = null;
     state.currentSession = null;
-    setValue("#task-project", state.sessions[0]?.project || "");
     setValue("#task-name", "");
     setValue("#task-prd", "");
-    setValue("#task-source", "");
+    setValue("#task-source", currentProject()?.path || "");
     setValue("#task-url", "");
     setValue("#task-program", "");
     setValue("#task-program-args", "");
@@ -513,9 +640,9 @@
     setSelect("#task-db-env", state.config?.environment || "test");
     setChecked("#task-allow", Boolean(state.config?.allow_writes));
     $("#task-eyebrow").textContent = "NEW SESSION";
-    $("#task-heading").textContent = "配置本次任务";
+    $("#task-heading").textContent = "配置本次会话";
+    updateTaskProjectContext();
     updateModeLabel();
-    renderProjectChips();
   }
 
   function openTask(session) {
@@ -524,10 +651,9 @@
     } else {
       state.currentTaskId = session.id;
       state.currentSession = session;
-      setValue("#task-project", session.project || "");
       setValue("#task-name", session.name || "");
       setValue("#task-prd", session.prd || "");
-      setValue("#task-source", session.source_dir || "");
+      setValue("#task-source", session.source_dir || currentProject()?.path || "");
       setValue("#task-url", session.url || "");
       setValue("#task-program", session.program || "");
       setValue("#task-program-args", (session.program_args || []).join(" "));
@@ -541,8 +667,8 @@
       setChecked("#task-allow", Boolean(session.database_allow_writes));
       $("#task-eyebrow").textContent = "EDIT SESSION";
       $("#task-heading").textContent = `编辑会话 · ${session.name}`;
+      updateTaskProjectContext();
       updateModeLabel();
-      renderProjectChips();
     }
     showPage("task");
   }
@@ -568,7 +694,7 @@
   function collectTask() {
     return {
       id: state.currentTaskId || "",
-      project: value("#task-project") || state.currentSession?.project || "默认项目",
+      project: state.selectedProject || state.currentSession?.project || "",
       name: value("#task-name") || "未命名会话",
       prd: value("#task-prd"),
       source_dir: value("#task-source"),
@@ -588,13 +714,19 @@
 
   async function saveTask(notify = true) {
     const payload = collectTask();
+    if (!payload.project) {
+      toast("请先从左侧选择一个项目文件夹", "warn", "还没有项目");
+      return null;
+    }
     try {
       const response = await call("save_session", payload);
       if (!response?.ok || !response.session) throw new Error(response?.error || "保存失败");
       const saved = response.session;
       state.currentTaskId = saved.id;
       state.currentSession = saved;
+      state.projects = response.projects || state.projects;
       replaceSession(saved);
+      renderProjects();
       renderSessions();
       if (notify) toast("会话已保存", "success", "保存成功");
       return saved;
@@ -605,6 +737,10 @@
   }
 
   async function startTask() {
+    if (!currentProject()) {
+      toast("请先从左侧选择一个项目文件夹", "warn", "还没有项目");
+      return;
+    }
     const prd = value("#task-prd");
     const source = value("#task-source");
     if (!prd && !source) {
@@ -1139,12 +1275,17 @@
     try {
       const data = await call("get_initial_state");
       state.sessions = data.sessions || [];
+      state.projects = data.projects || state.projects;
       state.ai = data.ai || state.ai;
       state.config = data.config || state.config;
       if (data.run && (data.run.running || data.run.status !== "idle" || data.run.zip_path || data.run.session_id)) {
-      state.run = data.run;
-    }
+        state.run = data.run;
+      }
       state.home = data.home || state.home;
+      if (!state.projects.some((project) => project.name === state.selectedProject)) {
+        state.selectedProject = state.projects[0]?.name || "";
+      }
+      renderProjects();
       renderSessions();
       renderAi();
       renderHeaderRun();
@@ -1167,8 +1308,10 @@
     return new Promise((resolve) => {
       if (state.modalResolver) state.modalResolver(false);
       state.modalResolver = resolve;
+      state.modalMode = "confirm";
       $("#modal-title").textContent = title;
       $("#modal-message").textContent = message;
+      $("#modal-input-wrap")?.classList.add("hidden");
       const confirm = $("#modal-confirm");
       confirm.textContent = confirmText;
       confirm.className = tone === "danger" ? "btn btn-danger" : "btn btn-primary";
@@ -1183,12 +1326,61 @@
     });
   }
 
-  function closeModal(result) {
+  function showPrompt({
+    title = "输入名称",
+    message = "",
+    value = "",
+    placeholder = "",
+    confirmText = "保存",
+    cancelText = "取消",
+    tone = "warn",
+  } = {}) {
+    return new Promise((resolve) => {
+      if (state.modalResolver) state.modalResolver(false);
+      state.modalResolver = resolve;
+      state.modalMode = "prompt";
+      $("#modal-title").textContent = title;
+      $("#modal-message").textContent = message;
+      const wrap = $("#modal-input-wrap");
+      wrap?.classList.remove("hidden");
+      const input = $("#modal-input");
+      if (input) {
+        input.value = value;
+        input.placeholder = placeholder;
+      }
+      const confirm = $("#modal-confirm");
+      confirm.textContent = confirmText;
+      confirm.className = "btn btn-primary";
+      const cancel = $("#modal-cancel");
+      cancel.textContent = cancelText;
+      cancel.classList.remove("hidden");
+      const iconNode = $("#modal-icon");
+      iconNode.className = "modal-icon";
+      iconNode.innerHTML = icon("edit");
+      $("#modal").classList.remove("hidden");
+      setTimeout(() => {
+        input?.focus();
+        input?.select();
+      }, 40);
+    });
+  }
+
+  function closeModal(confirmed) {
+    let result = Boolean(confirmed);
+    if (state.modalMode === "prompt" && confirmed) {
+      const input = $("#modal-input");
+      result = (input?.value || "").trim();
+      if (!result) {
+        toast("名称不能为空", "warn");
+        input?.focus();
+        return;
+      }
+    }
     $("#modal").classList.add("hidden");
     if (state.modalResolver) {
       const resolve = state.modalResolver;
       state.modalResolver = null;
-      resolve(Boolean(result));
+      resolve(result);
     }
   }
 
@@ -1219,6 +1411,23 @@
     });
     $("#run-chip")?.addEventListener("click", () => showPage("run"));
     $("#refresh-btn")?.addEventListener("click", () => refreshData(false));
+    $("#add-project-btn")?.addEventListener("click", addProject);
+    $("#empty-add-project-btn")?.addEventListener("click", addProject);
+    $("#project-list")?.addEventListener("click", (event) => {
+      const edit = event.target.closest("[data-edit-project]");
+      if (edit) {
+        renameProject(edit.dataset.editProject);
+        return;
+      }
+      const select = event.target.closest("[data-project]");
+      if (!select) return;
+      setSelectedProject(select.dataset.project || "");
+      showPage("sessions");
+    });
+    $("#task-open-project-btn")?.addEventListener("click", () => {
+      const project = currentProject();
+      if (project?.path) openPath(project.path);
+    });
     $("#session-body")?.addEventListener("click", (event) => {
       const button = event.target.closest("[data-action]");
       if (!button) return;
@@ -1235,13 +1444,6 @@
     });
     ["#task-prd", "#task-source", "#task-url", "#task-program"].forEach((selector) => {
       $(selector)?.addEventListener("input", updateModeLabel);
-    });
-    $("#task-project")?.addEventListener("input", renderProjectChips);
-    $("#task-project-chips")?.addEventListener("click", (event) => {
-      const chip = event.target.closest("[data-project]");
-      if (!chip) return;
-      setValue("#task-project", chip.dataset.project || "");
-      renderProjectChips();
     });
     $("#save-session-btn")?.addEventListener("click", () => saveTask(true));
     $("#start-task-btn")?.addEventListener("click", startTask);
@@ -1270,6 +1472,12 @@
     });
     $("#modal-confirm")?.addEventListener("click", () => closeModal(true));
     $("#modal-cancel")?.addEventListener("click", () => closeModal(false));
+    $("#modal-input")?.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        closeModal(true);
+      }
+    });
     $$("[data-modal-close]").forEach((node) => node.addEventListener("click", () => closeModal(false)));
     document.addEventListener("keydown", (event) => {
       if (event.key === "Escape" && !$("#modal")?.classList.contains("hidden")) closeModal(false);
