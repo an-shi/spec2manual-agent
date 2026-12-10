@@ -850,7 +850,10 @@
 
   function chatStatusMeta(session) {
     const status = String(session?.status || "").toLowerCase();
-    if (status === "running") return { cls: "running", label: "运行中" };
+    if (status === "running") {
+      const paused = Boolean(state.run?.paused && state.run?.session_id === session?.id);
+      return { cls: "running", label: paused ? "已暂停" : "运行中" };
+    }
     if (["completed", "success", "succeeded", "done"].includes(status)) return { cls: "done", label: "已完成" };
     if (["failed", "error"].includes(status)) return { cls: "failed", label: "失败" };
     return { cls: "", label: session?.messages?.length ? "等待补充" : "待开始" };
@@ -863,6 +866,7 @@
     const status = chatStatusMeta(session);
     const messages = session.messages || [];
     const running = session.status === "running";
+    const paused = Boolean(running && state.run?.paused && state.run?.session_id === session.id);
     const statusNode = $("#chat-status");
     if (statusNode) {
       statusNode.textContent = status.label;
@@ -911,17 +915,20 @@
       runStrip.classList.toggle("hidden", !visible);
       if (visible) {
         const stage = $("#chat-run-stage");
-        if (stage) stage.textContent = state.run?.stage || "任务运行中…";
+        if (stage) stage.textContent = paused ? "任务已暂停，等待继续" : (state.run?.stage || "任务运行中…");
         const pulse = $("#chat-run-pulse");
-        if (pulse) pulse.className = "pulse";
+        if (pulse) pulse.className = paused ? "pulse done" : "pulse";
+        const pause = $("#chat-pause-btn");
+        if (pause) pause.textContent = paused ? "继续" : "暂停";
       }
     }
     const saveButton = $("#chat-save-btn");
     if (saveButton) saveButton.disabled = !session.output_zip;
     const input = $("#chat-input");
     const send = $("#chat-send-btn");
-    if (input) input.disabled = running || state.chatSending;
-    if (send) send.disabled = running || state.chatSending;
+    const locked = state.chatSending || (running && !paused);
+    if (input) input.disabled = locked;
+    if (send) send.disabled = locked;
     if (messages.length && state.page === "chat") {
       const body = $(".chat-body");
       if (body) body.scrollTop = body.scrollHeight;
@@ -1001,15 +1008,31 @@
       renderProjects();
       renderSessions();
       renderChat();
-      if (response.started || response.session?.status === "running") {
+      if (response.started) {
         state.autoSavePath = "";
         state.chatTraceOpened = false;
+        startChatPolling();
+      } else if (response.session?.status === "running" && !state.chatPolling) {
         startChatPolling();
       }
     } catch (error) {
       state.chatSending = false;
       await refreshChatSession();
       toast(errorText(error), "error", "发送失败");
+    }
+  }
+
+  async function toggleChatPause() {
+    if (!state.chatSession || state.chatSession.status !== "running") return;
+    const paused = Boolean(state.run?.paused);
+    try {
+      const response = await call(paused ? "resume_run" : "pause_run");
+      if (!response?.ok) throw new Error(response?.error || "操作失败");
+      if (response.run) state.run = response.run;
+      renderChat();
+      toast(paused ? "任务继续执行" : "任务已暂停", "info", paused ? "继续" : "暂停");
+    } catch (error) {
+      toast(errorText(error), "error", "操作失败");
     }
   }
 
@@ -1472,9 +1495,13 @@
     });
     $("#chat-save-btn")?.addEventListener("click", () => saveDelivery(false, state.chatSession?.output_zip || ""));
     $("#chat-run-detail")?.addEventListener("click", () => {
-      showPage("run");
-      if (state.run) renderRunSnapshot(state.run);
+      const trace = $("#chat-trace");
+      if (trace) {
+        trace.open = true;
+        trace.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
     });
+    $("#chat-pause-btn")?.addEventListener("click", toggleChatPause);
     $("#session-body")?.addEventListener("click", (event) => {
       const button = event.target.closest("[data-action]");
       if (button) {

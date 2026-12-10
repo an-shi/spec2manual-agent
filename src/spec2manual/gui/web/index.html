@@ -67,11 +67,6 @@
           <span class="nav-icon"><svg class="icon"><use href="#i-settings"/></svg></span>
           <span class="nav-text">设置</span>
         </button>
-        <button class="nav-item nav-run" id="nav-run" data-page="run" hidden>
-          <span class="nav-icon"><svg class="icon"><use href="#i-terminal"/></svg></span>
-          <span class="nav-text">运行</span>
-          <span class="run-dot"></span>
-        </button>
       </nav>
 
       <div class="sidebar-spacer"></div>
@@ -107,10 +102,6 @@
           <p class="page-subtitle" id="page-subtitle">按项目组织任务；每个项目可以有多个会话</p>
         </div>
         <div class="header-actions">
-          <button class="run-chip" id="run-chip" hidden>
-            <span class="run-chip-dot"></span>
-            <span id="run-chip-text">任务运行中</span>
-          </button>
           <button class="ai-pill" id="ai-pill" data-page="settings">
             <span class="status-dot" id="ai-pill-dot"></span>
             <span id="ai-pill-text">检查模型中…</span>
@@ -263,7 +254,8 @@
               <div class="chat-run-strip hidden" id="chat-run-strip">
                 <span class="pulse" id="chat-run-pulse"></span>
                 <span id="chat-run-stage">任务运行中…</span>
-                <button type="button" class="link-btn" id="chat-run-detail">查看运行日志 <svg class="icon"><use href="#i-arrow"/></svg></button>
+                <button type="button" class="link-btn" id="chat-run-detail">展开运行过程 <svg class="icon"><use href="#i-arrow"/></svg></button>
+                <button type="button" class="btn btn-sm" id="chat-pause-btn">暂停</button>
               </div>
               <div class="chat-composer">
                 <textarea id="chat-input" rows="1" placeholder="输入需求文档路径，或直接描述要做什么…"></textarea>

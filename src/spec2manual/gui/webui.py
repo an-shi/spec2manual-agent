@@ -33,6 +33,7 @@ from spec2manual.llm.openai_compat import OpenAICompatProvider
 from spec2manual.llm.router import LlmService, provider_reachable
 from spec2manual.paths import app_home, resource_path, user_config_path
 from spec2manual.utils import ensure_dir, utc_now_iso
+from spec2manual.workflow.control import RunControl
 from spec2manual.workflow.engine import RunEngine
 from spec2manual.workflow.models import StageOptions
 
@@ -100,7 +101,8 @@ class DesktopApi:
         self._run_thread: threading.Thread | None = None
         self._run_lock = threading.Lock()
         self._run_logs: deque[str] = deque(maxlen=800)
-        self._snapshot: dict[str, Any] = {"running": False, "status": "idle"}
+        self._snapshot: dict[str, Any] = {"running": False, "status": "idle", "paused": False}
+        self._control: RunControl | None = None
         self._log_handler: logging.Handler | None = None
         self._current_session: SessionRecord | None = None
 
@@ -321,7 +323,21 @@ class DesktopApi:
         if not text:
             return {"ok": False, "error": "消息不能为空"}
         if session.status == "running":
-            return {"ok": False, "error": "任务正在运行，请等待完成。"}
+            auto_name = not session.name or session.name.startswith("新会话")
+            if auto_name:
+                session.name = self._suggest_session_name(text)
+            session.messages.append(ChatMessage(role="user", content=text))
+            self._store.upsert(session)
+            self._append_message(
+                session,
+                "已记录这条补充要求。当前任务运行中不会自动改变已经规划好的步骤；"
+                "你可以暂停后继续观察，或等本次完成后让我按新要求重新开始。",
+            )
+            return {
+                "ok": True,
+                "session": self.get_session_chat(session.id)["session"],
+                "run": self._run_snapshot(),
+            }
         auto_name = not session.name or session.name.startswith("新会话")
         if auto_name:
             session.name = self._suggest_session_name(text)
@@ -609,9 +625,11 @@ class DesktopApi:
             if self._snapshot.get("running"):
                 return {"ok": False, "error": "已有任务正在运行。"}
             self._run_logs.clear()
+            self._control = RunControl()
             self._snapshot = {
                 "running": True,
                 "status": "running",
+                "paused": False,
                 "stage": "准备启动",
                 "session_id": session.id,
                 "started_at": utc_now_iso(),
@@ -649,6 +667,7 @@ class DesktopApi:
                     self._append_log(f"[{stage}] {message}"),
                     self._set_snapshot(stage=message),
                 ),
+                control=self._control,
             )
             state = engine.execute()
             zip_path = create_delivery_zip(engine.run_dir)
@@ -670,6 +689,7 @@ class DesktopApi:
             with self._run_lock:
                 self._snapshot = {
                     "running": False,
+                    "paused": False,
                     "status": state.status,
                     "stage": "完成",
                     "session_id": session.id,
@@ -689,6 +709,7 @@ class DesktopApi:
             with self._run_lock:
                 self._snapshot = {
                     "running": False,
+                    "paused": False,
                     "status": "failed",
                     "stage": "失败",
                     "session_id": session.id,
@@ -702,6 +723,30 @@ class DesktopApi:
     def _set_snapshot(self, **updates: Any) -> None:
         with self._run_lock:
             self._snapshot.update(updates)
+
+    def pause_run(self) -> dict[str, Any]:
+        with self._run_lock:
+            if not self._snapshot.get("running"):
+                return {"ok": False, "error": "当前没有正在运行的任务。"}
+            if self._control is not None:
+                self._control.pause()
+            self._snapshot["paused"] = True
+            self._snapshot["stage"] = "已暂停（等待当前步骤）"
+            snapshot = dict(self._snapshot)
+        self._append_log("任务已暂停；当前步骤结束后不会再继续下一步。")
+        return {"ok": True, "run": snapshot}
+
+    def resume_run(self) -> dict[str, Any]:
+        with self._run_lock:
+            if not self._snapshot.get("running"):
+                return {"ok": False, "error": "当前没有正在运行的任务。"}
+            if self._control is not None:
+                self._control.resume()
+            self._snapshot["paused"] = False
+            self._snapshot["stage"] = "继续执行"
+            snapshot = dict(self._snapshot)
+        self._append_log("任务继续执行。")
+        return {"ok": True, "run": snapshot}
 
     def save_delivery(self, zip_path: str = "") -> dict[str, Any]:
         if not zip_path:

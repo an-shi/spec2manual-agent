@@ -35,6 +35,7 @@ class AlignStage(WorkflowStage):
     title = "需求与源码对齐"
 
     def run(self, ctx: RunContext) -> StageResult:
+        ctx.checkpoint()
         config = ctx.config
         artifacts = ensure_dir(ctx.artifacts_dir)
         prd_path = config.prd_path
@@ -77,6 +78,7 @@ class AlignStage(WorkflowStage):
             index.stats.get("table_count"),
         )
 
+        ctx.checkpoint()
         ctx.emit_progress(self.name, "解析 PRD", path=str(prd_path or "从源码推断"))
         if prd_path is not None:
             prd = parse_prd(prd_path)
@@ -146,6 +148,7 @@ class AlignStage(WorkflowStage):
             operation = load_operation_path(configured)
             ctx.logger.info("使用人工操作路径：%s", configured.name)
         else:
+            ctx.checkpoint()
             ctx.emit_progress(self.name, "规划可执行操作路径")
             operation = llm_operation_path(
                 ctx.llm,

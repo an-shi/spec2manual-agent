@@ -36,6 +36,7 @@ class ExecuteStage(WorkflowStage):
         screenshot_service = ScreenshotService(config.screenshot, run_dir=ctx.run_dir)
 
         def progress(step, index, total):
+            ctx.checkpoint()
             ctx.emit_progress(
                 self.name,
                 f"[{index}/{total}] {step.title}",

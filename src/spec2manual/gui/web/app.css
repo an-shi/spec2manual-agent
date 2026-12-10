@@ -2533,6 +2533,22 @@ body.chat-mode .chat-shell {
   box-shadow: none;
 }
 
+.chat-run-strip #chat-pause-btn {
+  height: 26px;
+  margin-left: 4px;
+  padding: 0 9px;
+  border-color: #d7d5f5;
+  border-radius: 7px;
+  background: #fff;
+  color: #5558b8;
+  font-size: 9px;
+  box-shadow: none;
+}
+
+.chat-run-strip #chat-pause-btn:hover {
+  background: #f2f1ff;
+}
+
 @keyframes typing-bounce {
   0%,
   100% {

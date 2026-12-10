@@ -13,6 +13,7 @@ from spec2manual.llm.router import LlmService
 from spec2manual.logging_utils import EventLog
 from spec2manual.tools.db.engine import DatabaseService
 from spec2manual.utils import ensure_dir, read_json
+from spec2manual.workflow.control import RunControl
 from spec2manual.workflow.models import StageOptions
 from spec2manual.workflow.state import RunState, RunStore
 
@@ -30,6 +31,7 @@ class RunContext:
     logger: logging.Logger
     events: EventLog
     progress: ProgressCallback | None = None
+    control: RunControl | None = None
     data: dict[str, Any] = field(default_factory=dict)
 
     @property
@@ -75,6 +77,10 @@ class RunContext:
             session_dir=ensure_dir(self.run_dir / "db_sessions"),
             run_dir=self.run_dir,
         )
+
+    def checkpoint(self) -> None:
+        if self.control is not None:
+            self.control.wait_if_paused()
 
     def emit_progress(self, stage: str, message: str, **fields: Any) -> None:
         self.events.emit("progress", stage=stage, message=message, **fields)

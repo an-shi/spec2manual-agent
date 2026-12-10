@@ -15,6 +15,7 @@ from spec2manual.logging_utils import EventLog
 from spec2manual.tools.db.models import DbCleanupInput
 from spec2manual.utils import atomic_write_json, ensure_dir, slugify, utc_now_iso
 from spec2manual.workflow.context import ProgressCallback, RunContext
+from spec2manual.workflow.control import RunControl
 from spec2manual.workflow.models import StageOptions
 from spec2manual.workflow.stages.base import stage_registry
 from spec2manual.workflow.state import STAGE_ORDER, RunState, RunStore
@@ -37,6 +38,7 @@ class RunEngine:
         run_dir: Path,
         options: StageOptions | None = None,
         progress: ProgressCallback | None = None,
+        control: RunControl | None = None,
     ) -> None:
         self.config = config
         self.run_dir = run_dir.resolve()
@@ -44,6 +46,7 @@ class RunEngine:
         self.state = state
         self.options = options or StageOptions()
         self.progress = progress
+        self.control = control or RunControl()
         self.llm = LlmService(config)
         self.events = EventLog(self.run_dir / "logs" / "events.jsonl")
         self.logger = logging.getLogger("spec2manual.workflow")
@@ -62,6 +65,7 @@ class RunEngine:
         run_id: str | None = None,
         prepared_run_dir: Path | None = None,
         progress: ProgressCallback | None = None,
+        control: RunControl | None = None,
     ) -> RunEngine:
         runs_dir = runs_dir or config.resolve_path(config.workflow.runs_dir)
         ensure_dir(runs_dir)
@@ -96,7 +100,14 @@ class RunEngine:
         ensure_dir(run_dir / "artifacts")
         save_config(config, run_dir / "artifacts" / "config.resolved.yaml", include_secrets=False)
         atomic_write_json(run_dir / "artifacts" / "config.public.json", config.public_dict())
-        engine = cls(config=config, state=state, run_dir=run_dir, options=options, progress=progress)
+        engine = cls(
+            config=config,
+            state=state,
+            run_dir=run_dir,
+            options=options,
+            progress=progress,
+            control=control,
+        )
         engine.events.emit("run_created", run_id=run_id, project=config.project_name)
         return engine
 
@@ -108,13 +119,21 @@ class RunEngine:
         *,
         options: StageOptions | None = None,
         progress: ProgressCallback | None = None,
+        control: RunControl | None = None,
     ) -> RunEngine:
         store = RunStore(run_dir)
         state = store.load()
         state.status = "running"
         state.errors = []
         store.save(state)
-        engine = cls(config=config, state=state, run_dir=run_dir, options=options, progress=progress)
+        engine = cls(
+            config=config,
+            state=state,
+            run_dir=run_dir,
+            options=options,
+            progress=progress,
+            control=control,
+        )
         engine.events.emit("run_resumed", run_id=state.run_id)
         return engine
 
@@ -150,6 +169,7 @@ class RunEngine:
         interrupted = False
         try:
             for name in STAGE_ORDER:
+                self.control.wait_if_paused()
                 stage = stages[name]
                 if not self._should_run(name):
                     self.logger.info("跳过阶段：%s（%s）", stage.title, name)
@@ -171,8 +191,10 @@ class RunEngine:
                         logger=logging.getLogger(f"spec2manual.workflow.{name}"),
                         events=self.events,
                         progress=self.progress,
+                        control=self.control,
                     )
                     result = stage.run(ctx)
+                    self.control.wait_if_paused()
                     self.state.artifacts.update(result.artifacts)
                     if result.context:
                         self.state.context.update(result.context)

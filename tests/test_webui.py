@@ -6,6 +6,7 @@ from pathlib import Path
 from spec2manual.gui.chat import IntakeDecision, workspace_snapshot
 from spec2manual.gui.sessions import SessionRecord, SessionStore
 from spec2manual.gui.webui import DesktopApi
+from spec2manual.workflow.control import RunControl
 
 
 def _api(tmp_path: Path, monkeypatch) -> DesktopApi:
@@ -184,6 +185,22 @@ def test_chat_without_ai_asks_for_configuration(tmp_path: Path, monkeypatch) -> 
     messages = response["session"]["messages"]
     assert messages[-1]["role"] == "assistant"
     assert "配置" in messages[-1]["content"]
+
+
+def test_pause_and_resume_run(tmp_path: Path, monkeypatch) -> None:
+    api = _api(tmp_path, monkeypatch)
+    api._control = RunControl()
+    api._snapshot = {"running": True, "status": "running", "paused": False, "stage": "执行步骤"}
+
+    paused = api.pause_run()
+    assert paused["ok"] is True
+    assert api._snapshot["paused"] is True
+    assert api._control.paused is True
+
+    resumed = api.resume_run()
+    assert resumed["ok"] is True
+    assert api._snapshot["paused"] is False
+    assert api._control.paused is False
 
 
 def test_settings_roundtrip(tmp_path: Path, monkeypatch) -> None:

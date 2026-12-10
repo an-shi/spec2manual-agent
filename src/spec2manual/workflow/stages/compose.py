@@ -23,6 +23,7 @@ class ComposeStage(WorkflowStage):
     title = "双手册合成与导出"
 
     def run(self, ctx: RunContext) -> StageResult:
+        ctx.checkpoint()
         config = ctx.config
         artifacts = ctx.artifacts_dir
         required = {
@@ -56,6 +57,7 @@ class ComposeStage(WorkflowStage):
         )
         atomic_write_json(artifacts / "narratives.json", narratives.model_dump())
 
+        ctx.checkpoint()
         ctx.emit_progress(self.name, "排版 Markdown 与 DOCX")
         output_dir = ensure_dir(ctx.output_dir)
         user_doc, training_doc = compose_manuals(

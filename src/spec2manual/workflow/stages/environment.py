@@ -22,6 +22,7 @@ class EnvironmentStage(WorkflowStage):
     title = "环境启动与仿真造数"
 
     def run(self, ctx: RunContext) -> StageResult:
+        ctx.checkpoint()
         config = ctx.config
         artifacts = ensure_dir(ctx.artifacts_dir)
         # If a previous environment in this state is still alive, stop it before
