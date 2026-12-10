@@ -10,11 +10,6 @@
       title: "会话",
       subtitle: "按项目组织任务；每个项目可以有多个会话",
     },
-    task: {
-      eyebrow: "WORKSPACE / NEW SESSION",
-      title: "新建任务",
-      subtitle: "填写现有资源，Agent 自动选择 PRD / 源码 / 网址 / 程序处理路径",
-    },
     chat: {
       eyebrow: "PROJECT / SESSION",
       title: "会话",
@@ -48,12 +43,6 @@
   };
 
   const PICK_TARGETS = {
-    prd: "#task-prd",
-    source: "#task-source",
-    program: "#task-program",
-    cwd: "#task-cwd",
-    operation: "#task-operation",
-    seed: "#task-seed",
     runs: "#s-runs",
   };
 
@@ -68,17 +57,14 @@
     config: {},
     ai: { ready: false, message: "AI 模型尚未配置" },
     home: "",
-    currentTaskId: null,
-    currentSession: null,
     chatSessionId: "",
     chatSession: null,
     chatPolling: false,
     chatSending: false,
-    chatAutoSaveDone: false,
+    autoSavePath: "",
     protocol: "chat",
     run: null,
     polling: false,
-    autoSaveDone: false,
     settingsDirty: false,
     lastLogKey: "",
     runStartedAt: 0,
@@ -210,7 +196,6 @@
     renderProjects();
     renderSessions();
     updatePageHeader();
-    updateTaskProjectContext();
   }
 
   function selectInitialProject() {
@@ -291,9 +276,8 @@
 
     if (initial) {
       fillSettings(state.config);
-      resetTaskForm();
       if (state.run?.running) {
-        prepareRunPage(state.currentSession?.name || state.run.session_name || "");
+        prepareRunPage(state.run.session_name || "");
         renderRunSnapshot(state.run);
         startPolling();
       } else if (state.run) {
@@ -307,14 +291,6 @@
 
   /* ------------------------------------------------------------------ navigation */
   async function navigate(page) {
-    if (page === "task") {
-      if (!currentProject()) {
-        const project = await addProject();
-        if (!project) return;
-      }
-      openTask(null);
-      return;
-    }
     showPage(page);
     if (page === "sessions") refreshData(true);
   }
@@ -345,12 +321,6 @@
         title = "项目";
         subtitle = "选择项目文件夹，开始第一个会话";
       }
-    } else if (state.page === "task") {
-      eyebrow = "PROJECT / NEW SESSION";
-      title = state.currentTaskId ? "编辑会话" : "新建会话";
-      subtitle = project
-        ? `项目：${project.name}${project.path ? ` · ${project.path}` : ""}`
-        : "请先选择项目文件夹";
     } else if (state.page === "chat") {
       const session = state.chatSession;
       eyebrow = "PROJECT / CHAT";
@@ -402,23 +372,6 @@
     if (sideModel) {
       sideModel.textContent = ready ? `${model} · ${protocol}` : "点击配置 AI 连接";
       sideModel.title = ready ? `${model} · ${protocol}` : message;
-    }
-
-    const badge = $("#task-ai-badge");
-    if (badge) {
-      badge.textContent = ready ? "已连接" : "未配置";
-      badge.className = `tiny-badge ${ready ? "ready" : "warn"}`;
-    }
-    const taskModel = $("#task-ai-model");
-    if (taskModel) {
-      taskModel.textContent = ready ? model : "尚未配置可用模型";
-      taskModel.title = ready ? model : message;
-    }
-    const taskNote = $("#task-ai-note");
-    if (taskNote) {
-      taskNote.textContent = ready
-        ? `${protocol} · ${ai.base_url || "已保存连接"}。任务启动前会再次校验。`
-        : `${message}。任务不会在 AI 未就绪时启动。`;
     }
 
     const hint = $("#settings-ai-hint");
@@ -499,7 +452,6 @@
       setSelectedProject(response.project?.name || next);
       renderProjects();
       renderSessions();
-      updateTaskProjectContext();
       toast("项目已重命名", "success");
     } catch (error) {
       toast(errorText(error), "error", "重命名失败");
@@ -579,7 +531,6 @@
           <td>
             <div class="row-actions">
               ${chatAction}
-              <button type="button" class="row-action" data-action="edit" data-id="${esc(session.id)}" title="高级配置">${icon("edit")}</button>
               ${openRunAction}
               ${openZipAction}
               <button type="button" class="row-action danger" data-action="delete" data-id="${esc(session.id)}" title="删除会话">${icon("trash")}</button>
@@ -595,10 +546,6 @@
     if (!session) return;
     if (action === "chat") {
       openChat(session);
-    } else if (action === "run") {
-      await startSession(session);
-    } else if (action === "edit") {
-      openTask(session);
     } else if (action === "open-run") {
       if (session.run_dir) await openPath(session.run_dir);
     } else if (action === "open-zip") {
@@ -615,7 +562,6 @@
         const response = await call("delete_session", session.id);
         state.sessions = state.sessions.filter((item) => item.id !== session.id);
         state.projects = response?.projects || state.projects;
-        if (state.currentTaskId === session.id) resetTaskForm();
         renderProjects();
         renderSessions();
         toast("会话已删除", "success");
@@ -623,218 +569,6 @@
         toast(errorText(error), "error");
       }
     }
-  }
-
-  /* ------------------------------------------------------------------ task */
-  function updateTaskProjectContext() {
-    const project = currentProject();
-    const name = $("#task-project-name");
-    const path = $("#task-project-path");
-    const open = $("#task-open-project-btn");
-    if (name) name.textContent = project?.name || "未选择项目";
-    if (path) {
-      path.textContent = project?.path || (project ? "未绑定文件夹" : "先从左侧选择一个项目文件夹");
-      path.title = project?.path || "";
-    }
-    if (open) open.disabled = !project?.path;
-  }
-
-  function resetTaskForm() {
-    state.currentTaskId = null;
-    state.currentSession = null;
-    setValue("#task-name", "");
-    setValue("#task-prd", "");
-    setValue("#task-source", currentProject()?.path || "");
-    setValue("#task-url", "");
-    setValue("#task-program", "");
-    setValue("#task-program-args", "");
-    setValue("#task-start", "");
-    setValue("#task-cwd", "");
-    setValue("#task-health", "");
-    setValue("#task-operation", "");
-    setValue("#task-seed", "");
-    setValue("#task-dsn", state.config?.dsn || "");
-    setSelect("#task-db-env", state.config?.environment || "test");
-    setChecked("#task-allow", Boolean(state.config?.allow_writes));
-    $("#task-eyebrow").textContent = "NEW SESSION";
-    $("#task-heading").textContent = "配置本次会话";
-    updateTaskProjectContext();
-    updateModeLabel();
-  }
-
-  function openTask(session) {
-    if (!session) {
-      resetTaskForm();
-    } else {
-      state.currentTaskId = session.id;
-      state.currentSession = session;
-      setValue("#task-name", session.name || "");
-      setValue("#task-prd", session.prd || "");
-      setValue("#task-source", session.source_dir || currentProject()?.path || "");
-      setValue("#task-url", session.url || "");
-      setValue("#task-program", session.program || "");
-      setValue("#task-program-args", (session.program_args || []).join(" "));
-      setValue("#task-start", session.target_start_command || "");
-      setValue("#task-cwd", session.target_cwd || "");
-      setValue("#task-health", session.target_health_path || "");
-      setValue("#task-operation", session.operation_path || "");
-      setValue("#task-seed", session.seed_plan || "");
-      setValue("#task-dsn", session.database_dsn || state.config?.dsn || "");
-      setSelect("#task-db-env", session.database_environment || state.config?.environment || "test");
-      setChecked("#task-allow", Boolean(session.database_allow_writes));
-      $("#task-eyebrow").textContent = "EDIT SESSION";
-      $("#task-heading").textContent = `编辑会话 · ${session.name}`;
-      updateTaskProjectContext();
-      updateModeLabel();
-    }
-    showPage("task");
-  }
-
-  function updateModeLabel() {
-    const prd = value("#task-prd");
-    const source = value("#task-source");
-    const url = value("#task-url");
-    const program = value("#task-program");
-    let label = "尚未选择输入资源";
-    if (program) label = "PRD + 桌面程序（Pillow 截屏）";
-    else if (url) label = "PRD + 网址（后台 Playwright）";
-    else if (source && prd) label = "PRD + 源码";
-    else if (source) label = "仅源码（无运行入口时生成静态手册）";
-    else if (prd) label = "仅 PRD（需要配置 target 或 URL）";
-    const node = $("#task-mode");
-    if (node) {
-      node.textContent = label;
-      node.title = label;
-    }
-  }
-
-  function collectTask() {
-    return {
-      id: state.currentTaskId || "",
-      project: state.selectedProject || state.currentSession?.project || "",
-      name: value("#task-name") || "未命名会话",
-      prd: value("#task-prd"),
-      source_dir: value("#task-source"),
-      url: value("#task-url"),
-      program: value("#task-program"),
-      program_args: value("#task-program-args"),
-      operation_path: value("#task-operation"),
-      seed_plan: value("#task-seed"),
-      target_start_command: value("#task-start"),
-      target_cwd: value("#task-cwd"),
-      target_health_path: value("#task-health"),
-      database_dsn: value("#task-dsn"),
-      database_environment: value("#task-db-env") || "test",
-      database_allow_writes: Boolean($("#task-allow")?.checked),
-    };
-  }
-
-  async function saveTask(notify = true) {
-    const payload = collectTask();
-    if (!payload.project) {
-      toast("请先从左侧选择一个项目文件夹", "warn", "还没有项目");
-      return null;
-    }
-    try {
-      const response = await call("save_session", payload);
-      if (!response?.ok || !response.session) throw new Error(response?.error || "保存失败");
-      const saved = response.session;
-      state.currentTaskId = saved.id;
-      state.currentSession = saved;
-      state.projects = response.projects || state.projects;
-      replaceSession(saved);
-      if (state.chatSessionId === saved.id) state.chatSession = saved;
-      renderProjects();
-      renderSessions();
-      if (notify) toast("会话已保存", "success", "保存成功");
-      return saved;
-    } catch (error) {
-      toast(errorText(error), "error", "保存失败");
-      return null;
-    }
-  }
-
-  async function startTask() {
-    if (!currentProject()) {
-      toast("请先从左侧选择一个项目文件夹", "warn", "还没有项目");
-      return;
-    }
-    const prd = value("#task-prd");
-    const source = value("#task-source");
-    if (!prd && !source) {
-      toast("至少需要 PRD 或源码目录之一", "warn", "资源不足");
-      $("#task-prd")?.focus();
-      return;
-    }
-    if (!state.ai.ready) {
-      showAiBlocked();
-      return;
-    }
-    const button = $("#start-task-btn");
-    button?.classList.add("loading");
-    const saved = await saveTask(false);
-    button?.classList.remove("loading");
-    if (!saved) return;
-    await startSession(saved);
-  }
-
-  async function startSession(session) {
-    if (state.run?.running) {
-      toast("已有任务正在运行，请等待完成", "warn");
-      showPage("run");
-      return;
-    }
-    if (!state.ai.ready) {
-      showAiBlocked();
-      return;
-    }
-    if (!session.prd && !session.source_dir) {
-      toast("至少需要 PRD 或源码目录之一", "warn", "资源不足");
-      return;
-    }
-    try {
-      const response = await call("run_session", session.id);
-      if (!response?.ok) {
-        if (response?.ai_not_ready) {
-          await refreshData(true);
-          showAiBlocked();
-        } else {
-          toast(response?.error || "启动失败", "error", "无法启动");
-        }
-        return;
-      }
-      state.autoSaveDone = false;
-      state.lastLogKey = "";
-      session.status = "running";
-      replaceSession(session);
-      renderSessions();
-      state.run = {
-        running: true,
-        status: "running",
-        stage: "准备启动",
-        session_id: session.id,
-        started_at: new Date().toISOString(),
-      };
-      renderHeaderRun();
-      prepareRunPage(session.name || "");
-      showPage("run");
-      startPolling();
-      toast("任务已在后台启动", "success", "Agent 运行中");
-    } catch (error) {
-      toast(errorText(error), "error", "启动失败");
-    }
-  }
-
-  function showAiBlocked() {
-    showConfirm({
-      title: "AI 模型尚未就绪",
-      message: "当前没有可用的规划模型。未正确设置 AI 前不会启动任务，避免产出没有 AI 内容的手册。\n\n请先在设置中填写协议、地址、API Key 和模型，并点击「测试连接」。",
-      confirmText: "去设置",
-      cancelText: "稍后",
-      tone: "warn",
-    }).then((ok) => {
-      if (ok) showPage("settings");
-    });
   }
 
   /* ------------------------------------------------------------------ settings */
@@ -1069,13 +803,10 @@
 
   async function pickPath(kind) {
     try {
-      const selected = await call("choose_file", kind === "source" || kind === "cwd" || kind === "runs" ? "dir" : kind === "program" ? "program" : "file");
+      const selected = await call("choose_file", kind === "runs" ? "dir" : "file");
       if (!selected) return;
       const target = PICK_TARGETS[kind];
-      if (target) {
-        setValue(target, selected);
-        if (kind === "prd" || kind === "source" || kind === "program") updateModeLabel();
-      }
+      if (target) setValue(target, selected);
     } catch (error) {
       toast(errorText(error), "error", "选择文件失败");
     }
@@ -1110,7 +841,6 @@
     }
     state.chatSessionId = session.id;
     state.chatSession = session;
-    state.chatAutoSaveDone = false;
     showPage("chat");
     renderChat();
     if (session.status === "running") startChatPolling();
@@ -1239,7 +969,7 @@
       renderSessions();
       renderChat();
       if (response.started || response.session?.status === "running") {
-        state.chatAutoSaveDone = false;
+        state.autoSavePath = "";
         startChatPolling();
       }
     } catch (error) {
@@ -1304,10 +1034,7 @@
     if (!session) return;
     if (session.status === "completed") {
       toast("手册编写完成，交付包已生成", "success", "任务完成");
-      if (session.output_zip && !state.chatAutoSaveDone) {
-        state.chatAutoSaveDone = true;
-        setTimeout(() => saveDelivery(true, session.output_zip), 750);
-      }
+      if (session.output_zip) scheduleAutoSave(session.output_zip);
     } else if (session.status === "failed") {
       toast(session.error || "请查看运行日志", "error", "任务失败");
     }
@@ -1499,10 +1226,13 @@
       toast("任务完成，交付包已生成", "success", "运行结束");
     }
     await refreshData(true);
-    if (success && snapshot.zip_path && !state.autoSaveDone) {
-      state.autoSaveDone = true;
-      setTimeout(() => saveDelivery(true), 750);
-    }
+    if (success && snapshot.zip_path) scheduleAutoSave(snapshot.zip_path);
+  }
+
+  function scheduleAutoSave(zipPath) {
+    if (!zipPath || state.autoSavePath === zipPath) return;
+    state.autoSavePath = zipPath;
+    setTimeout(() => saveDelivery(true, zipPath), 750);
   }
 
   async function saveDelivery(auto = false, zipPath = "") {
@@ -1685,10 +1415,6 @@
       setSelectedProject(select.dataset.project || "");
       showPage("sessions");
     });
-    $("#task-open-project-btn")?.addEventListener("click", () => {
-      const project = currentProject();
-      if (project?.path) openPath(project.path);
-    });
     $("#chat-send-btn")?.addEventListener("click", sendChat);
     $("#chat-input")?.addEventListener("input", autoResizeChatInput);
     $("#chat-input")?.addEventListener("keydown", (event) => {
@@ -1709,9 +1435,6 @@
     $("#chat-back-btn")?.addEventListener("click", () => {
       showPage("sessions");
       refreshData(true);
-    });
-    $("#chat-advanced-btn")?.addEventListener("click", () => {
-      if (state.chatSession) openTask(state.chatSession);
     });
     $("#chat-save-btn")?.addEventListener("click", () => saveDelivery(false, state.chatSession?.output_zip || ""));
     $("#chat-run-detail")?.addEventListener("click", () => {
@@ -1739,11 +1462,6 @@
     $$("[data-pick]").forEach((button) => {
       button.addEventListener("click", () => pickPath(button.dataset.pick));
     });
-    ["#task-prd", "#task-source", "#task-url", "#task-program"].forEach((selector) => {
-      $(selector)?.addEventListener("input", updateModeLabel);
-    });
-    $("#save-session-btn")?.addEventListener("click", () => saveTask(true));
-    $("#start-task-btn")?.addEventListener("click", startTask);
     $$("#protocol-group button").forEach((button) => {
       button.addEventListener("click", () => {
         setProtocol(button.dataset.protocol);
@@ -1778,10 +1496,6 @@
     $$("[data-modal-close]").forEach((node) => node.addEventListener("click", () => closeModal(false)));
     document.addEventListener("keydown", (event) => {
       if (event.key === "Escape" && !$("#modal")?.classList.contains("hidden")) closeModal(false);
-      if ((event.ctrlKey || event.metaKey) && event.key === "Enter" && state.page === "task") {
-        event.preventDefault();
-        startTask();
-      }
     });
   }
 

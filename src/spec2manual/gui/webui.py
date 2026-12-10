@@ -257,6 +257,16 @@ class DesktopApi:
                 snapshot=snapshot,
                 history=session.messages[:-1],
                 user_message=text,
+                session_context={
+                    "prd": session.prd,
+                    "source_dir": session.source_dir,
+                    "url": session.url,
+                    "start_command": session.target_start_command,
+                    "program": session.program,
+                    "database_dsn": session.database_dsn,
+                    "database_environment": session.database_environment,
+                    "allow_writes": session.database_allow_writes,
+                },
             )
         finally:
             service.close()
@@ -270,6 +280,37 @@ class DesktopApi:
                 "请检查「设置」中的模型连接后重试。"
             )
         return fallback, snapshot
+
+    def _apply_chat_fields(self, session: SessionRecord, decision: Any, workspace: Path) -> None:
+        if decision.url.strip():
+            session.url = decision.url.strip()
+            session.target_health_path = decision.health_path.strip() or "/"
+        if decision.start_command.strip():
+            session.target_start_command = decision.start_command.strip()
+        if decision.program.strip():
+            session.program = decision.program.strip()
+        if decision.health_path.strip():
+            session.target_health_path = decision.health_path.strip()
+        if decision.target_cwd.strip():
+            target = Path(decision.target_cwd).expanduser()
+            if not target.is_absolute():
+                target = workspace / target
+            if target.is_dir():
+                session.target_cwd = str(target.resolve())
+        if decision.database_dsn.strip():
+            session.database_dsn = decision.database_dsn.strip()
+        if decision.database_environment.strip().lower() in {"test", "testing", "qa", "ci"}:
+            session.database_environment = decision.database_environment.strip().lower()
+        if decision.allow_writes is not None:
+            session.database_allow_writes = bool(decision.allow_writes)
+        if decision.operation_path.strip():
+            resolved = resolve_workspace_file(workspace, decision.operation_path)
+            if resolved:
+                session.operation_path = str(resolved)
+        if decision.seed_plan.strip():
+            resolved = resolve_workspace_file(workspace, decision.seed_plan)
+            if resolved:
+                session.seed_plan = str(resolved)
 
     def send_message(self, session_id: str, content: str) -> dict[str, Any]:
         session = self._store.get(session_id)
@@ -309,6 +350,8 @@ class DesktopApi:
             self._append_message(session, f"模型调用失败：{exc}", "error")
             return {"ok": True, "session": self.get_session_chat(session.id)["session"], "run": self._run_snapshot()}
 
+        self._apply_chat_fields(session, decision, workspace)
+
         if decision.action == "start":
             if not decision.prd.strip():
                 fallback = fallback_decision(workspace, text, snapshot)
@@ -327,16 +370,10 @@ class DesktopApi:
                 )
             else:
                 session.source_dir = str(workspace)
-                session.prd = str(prd_path) if prd_path else ""
-                if decision.url.strip():
-                    session.url = decision.url.strip()
-                    session.target_health_path = decision.health_path.strip() or "/"
-                if decision.start_command.strip():
-                    session.target_start_command = decision.start_command.strip()
-                if decision.program.strip():
-                    session.program = decision.program.strip()
-                if decision.health_path.strip():
-                    session.target_health_path = decision.health_path.strip()
+                if decision.source_only:
+                    session.prd = ""
+                elif prd_path is not None:
+                    session.prd = str(prd_path)
                 if prd_path is not None and auto_name:
                     session.name = prd_path.stem
                 self._append_message(session, decision.message or "开始解析工作区并生成手册。")

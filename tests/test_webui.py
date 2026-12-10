@@ -142,7 +142,15 @@ def test_chat_session_and_start_flow(tmp_path: Path, monkeypatch) -> None:
         api,
         "_chat_decision",
         lambda _session, _workspace, _text: (
-            IntakeDecision(action="start", message="开始生成手册。", prd="docs/PRD.md"),
+            IntakeDecision(
+                action="start",
+                message="开始生成手册。",
+                prd="docs/PRD.md",
+                url="http://127.0.0.1:8000",
+                database_dsn="sqlite:///data/test.db",
+                database_environment="qa",
+                allow_writes=True,
+            ),
             snapshot,
         ),
     )
@@ -156,6 +164,10 @@ def test_chat_session_and_start_flow(tmp_path: Path, monkeypatch) -> None:
     chat = api.get_session_chat(session["id"])["session"]
     assert chat["name"] == "PRD"
     assert chat["prd"] == str(workspace / "docs" / "PRD.md")
+    assert chat["url"] == "http://127.0.0.1:8000"
+    assert chat["database_dsn"] == "sqlite:///data/test.db"
+    assert chat["database_environment"] == "qa"
+    assert chat["database_allow_writes"] is True
     assert [message["role"] for message in chat["messages"]] == ["user", "assistant"]
 
 

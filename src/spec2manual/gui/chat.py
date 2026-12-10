@@ -30,10 +30,17 @@ class IntakeDecision(BaseModel):
     action: Literal["ask", "start", "answer"] = "ask"
     message: str = ""
     prd: str = ""
+    source_only: bool = False
     url: str = ""
     program: str = ""
     start_command: str = ""
     health_path: str = ""
+    target_cwd: str = ""
+    database_dsn: str = ""
+    database_environment: str = ""
+    allow_writes: bool | None = None
+    operation_path: str = ""
+    seed_plan: str = ""
 
 
 def workspace_snapshot(workspace: Path) -> dict[str, Any]:
@@ -158,6 +165,7 @@ def fallback_decision(workspace: Path, message: str, snapshot: dict[str, Any]) -
             action="start",
             message="收到，我会基于当前源码结构开始生成手册。",
             prd="",
+            source_only=True,
         )
     if start_intent and len(candidates) == 1:
         return IntakeDecision(
@@ -198,20 +206,34 @@ def intake_with_llm(
     snapshot: dict[str, Any],
     history: list[Any],
     user_message: str,
+    session_context: dict[str, Any] | None = None,
 ) -> IntakeDecision | None:
+    context_text = ""
+    if session_context:
+        lines = [
+            f"- {key}: {value}"
+            for key, value in session_context.items()
+            if value not in (None, "", [], {})
+        ]
+        if lines:
+            context_text = "\n当前会话已有配置：\n" + "\n".join(lines) + "\n"
     system = f"""你是 Spec2Manual 的会话入口 Agent，负责在“项目工作区”里和用户确认手册编写任务。
 
 {workspace_text(snapshot)}
+{context_text}
 
 规则：
 1. 当前工作区就是项目文件夹，默认作为源码目录。
 2. 如果用户给出需求文档路径，优先使用该文件；相对路径相对于工作区。
-3. 如果用户明确表示没有 PRD、仅源码生成，可以 prd 留空并开始。
+3. 如果用户明确表示没有 PRD、仅源码生成，可以 prd 留空、source_only=true 并开始。
 4. 信息不足时 action=ask，一次只问一个最关键的问题，不要编造路径。
 5. 信息足够时 action=start，并在 prd 中填写相对工作区或绝对的需求文档路径。
-6. 如果用户只是补充信息，还不足以开始时 action=answer，简短说明下一步。
-7. message 使用中文，简洁、具体，不要输出 Markdown 代码块。
-8. 不要声称已经执行了任务；真正启动由宿主程序完成。
+6. 如果用户提供网址、启动命令、桌面程序、数据库 DSN、操作路径或造数规则，填入对应字段；没有提供时不要追问所有可选项，源码模式可以先开始。
+7. 数据库只允许测试/测试类环境；只有用户明确要求写入测试数据时才 allow_writes=true。
+8. 当前会话已有配置时不要重复询问；只问还缺的、最关键的一项。
+9. 如果用户只是补充信息，还不足以开始时 action=answer，简短说明下一步。
+10. message 使用中文，简洁、具体，不要输出 Markdown 代码块。
+11. 不要声称已经执行了任务；真正启动由宿主程序完成。
 """
     lines = ["对话记录："]
     for item in history[-20:]:
