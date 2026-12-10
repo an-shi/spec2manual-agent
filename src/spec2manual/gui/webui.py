@@ -14,13 +14,20 @@ import subprocess
 import sys
 import threading
 from collections import deque
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from spec2manual.bundle import create_delivery_zip
 from spec2manual.config import AppConfig, LlmConfig, ProviderConfig, load_config, save_config
+from spec2manual.gui.chat import (
+    fallback_decision,
+    intake_with_llm,
+    resolve_workspace_file,
+    workspace_snapshot,
+)
 from spec2manual.gui.projects import ProjectStore
-from spec2manual.gui.sessions import SessionRecord, SessionStore
+from spec2manual.gui.sessions import ChatMessage, SessionRecord, SessionStore
 from spec2manual.llm.openai_compat import OpenAICompatProvider
 from spec2manual.llm.router import LlmService, provider_reachable
 from spec2manual.paths import app_home, resource_path, user_config_path
@@ -191,6 +198,167 @@ class DesktopApi:
             "ai": self._ai_detail(),
             "run": self._run_snapshot(),
             "home": str(app_home()),
+        }
+
+    # ------------------------------------------------------------------ chat
+    def create_session(self, project_name: str) -> dict[str, Any]:
+        project = self._projects.get(project_name)
+        if project is None:
+            return {"ok": False, "error": f"项目不存在：{project_name}"}
+        session = SessionRecord(
+            project=project.name,
+            name=f"新会话 · {datetime.now().strftime('%m-%d %H:%M')}",
+            source_dir=project.path,
+        )
+        session = self._store.upsert(session)
+        self._projects.touch(project.name)
+        return {
+            "ok": True,
+            "session": {**session.model_dump(), "mode_label": session.mode_label},
+            "projects": self._project_payload(),
+            "run": self._run_snapshot(),
+        }
+
+    def get_session_chat(self, session_id: str) -> dict[str, Any]:
+        session = self._store.get(session_id)
+        if session is None:
+            return {"ok": False, "error": "会话不存在"}
+        return {
+            "ok": True,
+            "session": {**session.model_dump(), "mode_label": session.mode_label},
+            "run": self._run_snapshot(),
+        }
+
+    def _append_message(self, session: SessionRecord, content: str, kind: str = "message") -> None:
+        session.messages.append(ChatMessage(role="assistant", content=content, kind=kind))
+        self._store.upsert(session)
+
+    @staticmethod
+    def _suggest_session_name(text: str) -> str:
+        first = next((line.strip() for line in text.splitlines() if line.strip()), "")
+        first = " ".join(first.split())
+        return (first[:28] + "…") if len(first) > 28 else (first or "新会话")
+
+    def _chat_workspace(self, session: SessionRecord) -> Path | None:
+        project = self._projects.get(session.project)
+        raw = (project.path if project else "") or session.source_dir
+        if not raw:
+            return None
+        workspace = Path(raw).expanduser()
+        return workspace.resolve() if workspace.is_dir() else None
+
+    def _chat_decision(self, session: SessionRecord, workspace: Path, text: str):
+        snapshot = workspace_snapshot(workspace)
+        service = LlmService(self._config)
+        try:
+            decision = intake_with_llm(
+                service,
+                workspace=workspace,
+                snapshot=snapshot,
+                history=session.messages[:-1],
+                user_message=text,
+            )
+        finally:
+            service.close()
+        if decision is not None:
+            return decision, snapshot
+        fallback = fallback_decision(workspace, text, snapshot)
+        if fallback.action == "start":
+            fallback.action = "ask"
+            fallback.message = (
+                "模型暂时没有返回可用的规划结果，我不会在模型未确认时直接开始任务。"
+                "请检查「设置」中的模型连接后重试。"
+            )
+        return fallback, snapshot
+
+    def send_message(self, session_id: str, content: str) -> dict[str, Any]:
+        session = self._store.get(session_id)
+        if session is None:
+            return {"ok": False, "error": "会话不存在"}
+        text = str(content or "").strip()
+        if not text:
+            return {"ok": False, "error": "消息不能为空"}
+        if session.status == "running":
+            return {"ok": False, "error": "任务正在运行，请等待完成。"}
+        auto_name = not session.name or session.name.startswith("新会话")
+        if auto_name:
+            session.name = self._suggest_session_name(text)
+        session.messages.append(ChatMessage(role="user", content=text))
+        self._store.upsert(session)
+
+        if not self._ai_ready():
+            self._append_message(
+                session,
+                "当前没有可用的规划模型。请先在「设置」中完成模型配置并测试连接，然后继续对话。",
+                "error",
+            )
+            return {"ok": True, "session": self.get_session_chat(session.id)["session"], "run": self._run_snapshot()}
+
+        workspace = self._chat_workspace(session)
+        if workspace is None:
+            self._append_message(
+                session,
+                "当前项目还没有绑定可用的文件夹。请先回到项目列表，点项目右侧的编辑按钮重新选择项目文件夹。",
+                "error",
+            )
+            return {"ok": True, "session": self.get_session_chat(session.id)["session"], "run": self._run_snapshot()}
+
+        try:
+            decision, snapshot = self._chat_decision(session, workspace, text)
+        except Exception as exc:
+            self._append_message(session, f"模型调用失败：{exc}", "error")
+            return {"ok": True, "session": self.get_session_chat(session.id)["session"], "run": self._run_snapshot()}
+
+        if decision.action == "start":
+            if not decision.prd.strip():
+                fallback = fallback_decision(workspace, text, snapshot)
+                if fallback.action == "start" and fallback.prd.strip():
+                    decision.prd = fallback.prd
+            prd_path = None
+            if decision.prd.strip():
+                prd_path = resolve_workspace_file(workspace, decision.prd, snapshot)
+            if decision.prd.strip() and prd_path is None:
+                candidates = snapshot.get("prd_candidates") or []
+                listing = "\n".join(f"- {item}" for item in candidates[:6])
+                decision.action = "ask"
+                decision.message = (
+                    f"我没有找到需求文档 {decision.prd!r}。请确认路径后重试。"
+                    + (f"\n\n工作区候选文档：\n{listing}" if listing else "")
+                )
+            else:
+                session.source_dir = str(workspace)
+                session.prd = str(prd_path) if prd_path else ""
+                if decision.url.strip():
+                    session.url = decision.url.strip()
+                    session.target_health_path = decision.health_path.strip() or "/"
+                if decision.start_command.strip():
+                    session.target_start_command = decision.start_command.strip()
+                if decision.program.strip():
+                    session.program = decision.program.strip()
+                if decision.health_path.strip():
+                    session.target_health_path = decision.health_path.strip()
+                if prd_path is not None and auto_name:
+                    session.name = prd_path.stem
+                self._append_message(session, decision.message or "开始解析工作区并生成手册。")
+                self._store.upsert(session)
+                result = self.run_session(session.id)
+                fresh = self._store.get(session.id)
+                if not result.get("ok"):
+                    self._append_message(session, f"启动任务失败：{result.get('error', '未知错误')}", "error")
+                    fresh = self._store.get(session.id)
+                return {
+                    "ok": True,
+                    "started": bool(result.get("ok")),
+                    "session": {**fresh.model_dump(), "mode_label": fresh.mode_label} if fresh else None,
+                    "run": self._run_snapshot(),
+                }
+
+        self._append_message(session, decision.message or "请继续补充需求信息。")
+        fresh = self._store.get(session.id)
+        return {
+            "ok": True,
+            "session": {**fresh.model_dump(), "mode_label": fresh.mode_label} if fresh else None,
+            "run": self._run_snapshot(),
         }
 
     def add_project(self, path: str) -> dict[str, Any]:
@@ -449,6 +617,15 @@ class DesktopApi:
             session.status = state.status
             session.error = "；".join(state.errors[:3])
             self._store.upsert(session)
+            if state.status == "completed":
+                self._append_message(
+                    session,
+                    f"手册编写完成，交付包已生成：\n{zip_path}",
+                    "result",
+                )
+            else:
+                detail = session.error or "请查看运行日志。"
+                self._append_message(session, f"任务结束，状态：{state.status}。\n{detail}", "error")
             with self._run_lock:
                 self._snapshot = {
                     "running": False,
@@ -467,6 +644,7 @@ class DesktopApi:
             if engine is not None:
                 session.run_dir = str(engine.run_dir)
             self._store.upsert(session)
+            self._append_message(session, f"任务失败：{exc}", "error")
             with self._run_lock:
                 self._snapshot = {
                     "running": False,
@@ -484,9 +662,10 @@ class DesktopApi:
         with self._run_lock:
             self._snapshot.update(updates)
 
-    def save_delivery(self) -> dict[str, Any]:
-        with self._run_lock:
-            zip_path = self._snapshot.get("zip_path", "")
+    def save_delivery(self, zip_path: str = "") -> dict[str, Any]:
+        if not zip_path:
+            with self._run_lock:
+                zip_path = self._snapshot.get("zip_path", "")
         if not zip_path or not Path(zip_path).exists():
             return {"ok": False, "error": "没有可保存的交付包。"}
         try:

@@ -15,6 +15,11 @@
       title: "新建任务",
       subtitle: "填写现有资源，Agent 自动选择 PRD / 源码 / 网址 / 程序处理路径",
     },
+    chat: {
+      eyebrow: "PROJECT / SESSION",
+      title: "会话",
+      subtitle: "告诉 Agent 你想在当前项目里完成什么",
+    },
     settings: {
       eyebrow: "WORKSPACE / SETTINGS",
       title: "设置",
@@ -65,6 +70,11 @@
     home: "",
     currentTaskId: null,
     currentSession: null,
+    chatSessionId: "",
+    chatSession: null,
+    chatPolling: false,
+    chatSending: false,
+    chatAutoSaveDone: false,
     protocol: "chat",
     run: null,
     polling: false,
@@ -312,6 +322,7 @@
   function showPage(page) {
     if (!PAGE_META[page]) return;
     state.page = page;
+    document.body.classList.toggle("chat-mode", page === "chat");
     $$(".page").forEach((node) => node.classList.toggle("active", node.id === `page-${page}`));
     $$(".nav-item").forEach((node) => node.classList.toggle("active", node.dataset.page === page));
     updatePageHeader();
@@ -340,6 +351,13 @@
       subtitle = project
         ? `项目：${project.name}${project.path ? ` · ${project.path}` : ""}`
         : "请先选择项目文件夹";
+    } else if (state.page === "chat") {
+      const session = state.chatSession;
+      eyebrow = "PROJECT / CHAT";
+      title = session?.name || "会话";
+      subtitle = project
+        ? `${project.name}${project.path ? ` · ${project.path}` : ""}`
+        : "选择一个项目开始对话";
     }
     $("#page-eyebrow").textContent = eyebrow;
     $("#page-title").textContent = title;
@@ -538,14 +556,11 @@
     table?.classList.remove("hidden");
     empty?.classList.add("hidden");
 
-    const running = Boolean(state.run?.running);
     body.innerHTML = sessions.map((session) => {
       const status = statusMeta(session.status);
       const mode = session.mode_label || "未配置";
       const runLabel = session.run_id ? `run ${session.run_id}` : "尚未运行";
-      const runAction = !running
-        ? `<button type="button" class="row-action primary" data-action="run" data-id="${esc(session.id)}" title="运行任务">${icon("play")}</button>`
-        : `<span class="row-action primary disabled" title="已有任务正在运行">${icon("play")}</span>`;
+      const chatAction = `<button type="button" class="row-action primary" data-action="chat" data-id="${esc(session.id)}" title="打开会话">${icon("message")}</button>`;
       const openRunAction = session.run_dir
         ? `<button type="button" class="row-action" data-action="open-run" data-id="${esc(session.id)}" title="打开运行目录">${icon("folder")}</button>`
         : `<span class="row-action disabled" title="暂无运行目录">${icon("folder")}</span>`;
@@ -563,8 +578,8 @@
           <td><span class="time-cell">${esc(formatDate(session.updated_at))}</span></td>
           <td>
             <div class="row-actions">
-              ${runAction}
-              <button type="button" class="row-action" data-action="edit" data-id="${esc(session.id)}" title="编辑会话">${icon("edit")}</button>
+              ${chatAction}
+              <button type="button" class="row-action" data-action="edit" data-id="${esc(session.id)}" title="高级配置">${icon("edit")}</button>
               ${openRunAction}
               ${openZipAction}
               <button type="button" class="row-action danger" data-action="delete" data-id="${esc(session.id)}" title="删除会话">${icon("trash")}</button>
@@ -578,7 +593,9 @@
   async function handleSessionAction(action, sessionId) {
     const session = sessionById(sessionId);
     if (!session) return;
-    if (action === "run") {
+    if (action === "chat") {
+      openChat(session);
+    } else if (action === "run") {
       await startSession(session);
     } else if (action === "edit") {
       openTask(session);
@@ -726,6 +743,7 @@
       state.currentSession = saved;
       state.projects = response.projects || state.projects;
       replaceSession(saved);
+      if (state.chatSessionId === saved.id) state.chatSession = saved;
       renderProjects();
       renderSessions();
       if (notify) toast("会话已保存", "success", "保存成功");
@@ -1063,6 +1081,238 @@
     }
   }
 
+  /* ------------------------------------------------------------------ chat */
+  async function createChatSession() {
+    if (state.chatSending) return;
+    if (!currentProject()) {
+      const project = await addProject();
+      if (!project) return;
+    }
+    try {
+      const response = await call("create_session", state.selectedProject);
+      if (!response?.ok || !response.session) throw new Error(response?.error || "创建会话失败");
+      state.projects = response.projects || state.projects;
+      state.sessions.unshift(response.session);
+      renderProjects();
+      renderSessions();
+      openChat(response.session);
+    } catch (error) {
+      toast(errorText(error), "error", "创建会话失败");
+    }
+  }
+
+  function openChat(session) {
+    if (!session) return;
+    if (state.chatSessionId !== session.id) state.chatPolling = false;
+    if (session.project && session.project !== state.selectedProject && state.projects.some((project) => project.name === session.project)) {
+      state.selectedProject = session.project;
+      renderProjects();
+    }
+    state.chatSessionId = session.id;
+    state.chatSession = session;
+    state.chatAutoSaveDone = false;
+    showPage("chat");
+    renderChat();
+    if (session.status === "running") startChatPolling();
+  }
+
+  function chatStatusMeta(session) {
+    const status = String(session?.status || "").toLowerCase();
+    if (status === "running") return { cls: "running", label: "运行中" };
+    if (["completed", "success", "succeeded", "done"].includes(status)) return { cls: "done", label: "已完成" };
+    if (["failed", "error"].includes(status)) return { cls: "failed", label: "失败" };
+    return { cls: "", label: session?.messages?.length ? "等待补充" : "待开始" };
+  }
+
+  function renderChat() {
+    const session = state.chatSession;
+    const project = currentProject();
+    if (!session) return;
+    const status = chatStatusMeta(session);
+    const messages = session.messages || [];
+    const running = session.status === "running";
+    const statusNode = $("#chat-status");
+    if (statusNode) {
+      statusNode.textContent = status.label;
+      statusNode.className = `chat-status ${status.cls}`;
+    }
+    const title = $("#chat-title");
+    if (title) title.textContent = session.name || "会话";
+    const subtitle = $("#chat-subtitle");
+    if (subtitle) subtitle.textContent = project ? `${project.name}${project.path ? ` · ${project.path}` : ""}` : "选择一个项目开始对话";
+    const projectName = $("#chat-project-name");
+    if (projectName) projectName.textContent = project?.name || "当前项目";
+    const projectPath = $("#chat-project-path");
+    if (projectPath) {
+      projectPath.textContent = project?.path || "未绑定项目文件夹";
+      projectPath.title = project?.path || "";
+    }
+
+    const empty = $("#chat-empty");
+    const messagesNode = $("#chat-messages");
+    if (empty) empty.classList.toggle("hidden", messages.length > 0);
+    if (messagesNode) {
+      messagesNode.innerHTML = messages.map((message) => {
+        const role = message.role === "user" ? "user" : "assistant";
+        const kind = message.kind || "message";
+        const avatar = role === "user" ? "message" : "spark";
+        return `
+          <div class="chat-msg ${role} ${kind}">
+            <span class="chat-msg-avatar">${icon(avatar)}</span>
+            <div class="chat-msg-content">
+              <div class="chat-bubble">${esc(message.content || "")}</div>
+              <div class="chat-msg-meta">${esc(formatDate(message.created_at))}</div>
+            </div>
+          </div>`;
+      }).join("");
+    }
+
+    const typing = $("#chat-typing");
+    if (typing) typing.classList.toggle("hidden", !state.chatSending);
+    const runStrip = $("#chat-run-strip");
+    if (runStrip) {
+      const visible = running || Boolean(state.run?.running && state.run?.session_id === session.id);
+      runStrip.classList.toggle("hidden", !visible);
+      if (visible) {
+        const stage = $("#chat-run-stage");
+        if (stage) stage.textContent = state.run?.stage || "任务运行中…";
+        const pulse = $("#chat-run-pulse");
+        if (pulse) pulse.className = "pulse";
+      }
+    }
+    const saveButton = $("#chat-save-btn");
+    if (saveButton) saveButton.disabled = !session.output_zip;
+    const input = $("#chat-input");
+    const send = $("#chat-send-btn");
+    if (input) input.disabled = running || state.chatSending;
+    if (send) send.disabled = running || state.chatSending;
+    if (messages.length && state.page === "chat") {
+      const body = $(".chat-body");
+      if (body) body.scrollTop = body.scrollHeight;
+    }
+  }
+
+  function autoResizeChatInput() {
+    const input = $("#chat-input");
+    if (!input) return;
+    input.style.height = "auto";
+    input.style.height = `${Math.min(input.scrollHeight, 150)}px`;
+  }
+
+  async function sendChat() {
+    const input = $("#chat-input");
+    const text = (input?.value || "").trim();
+    if (!text || state.chatSending || !state.chatSession) return;
+    if (state.chatSession.status === "running") {
+      toast("任务正在运行，请等待完成", "warn");
+      return;
+    }
+    if (!state.ai.ready) {
+      showAiBlocked();
+      return;
+    }
+    state.chatSending = true;
+    const optimistic = {
+      role: "user",
+      content: text,
+      kind: "message",
+      created_at: new Date().toISOString(),
+    };
+    state.chatSession = {
+      ...state.chatSession,
+      messages: [...(state.chatSession.messages || []), optimistic],
+    };
+    if (input) input.value = "";
+    autoResizeChatInput();
+    renderChat();
+    try {
+      const response = await call("send_message", state.chatSessionId, text);
+      if (!response?.ok) throw new Error(response?.error || "发送失败");
+      if (response.session) {
+        state.chatSession = response.session;
+        replaceSession(response.session);
+      }
+      if (response.projects) state.projects = response.projects;
+      if (response.run) state.run = response.run;
+      state.chatSending = false;
+      renderProjects();
+      renderSessions();
+      renderChat();
+      if (response.started || response.session?.status === "running") {
+        state.chatAutoSaveDone = false;
+        startChatPolling();
+      }
+    } catch (error) {
+      state.chatSending = false;
+      await refreshChatSession();
+      toast(errorText(error), "error", "发送失败");
+    }
+  }
+
+  async function refreshChatSession() {
+    if (!state.chatSessionId) return null;
+    try {
+      const response = await call("get_session_chat", state.chatSessionId);
+      if (response?.ok && response.session) {
+        state.chatSession = response.session;
+        replaceSession(response.session);
+        if (response.run) state.run = response.run;
+        renderChat();
+        return response;
+      }
+    } catch (error) {
+      // Keep the existing transcript; the next poll can recover.
+    }
+    return null;
+  }
+
+  function startChatPolling() {
+    if (state.chatPolling) return;
+    const sessionId = state.chatSessionId;
+    if (!sessionId) return;
+    state.chatPolling = true;
+    const tick = async () => {
+      if (!state.chatPolling || state.chatSessionId !== sessionId) return;
+      try {
+        const response = await call("get_session_chat", sessionId);
+        if (response?.ok && response.session) {
+          state.chatSession = response.session;
+          replaceSession(response.session);
+          if (response.run) state.run = response.run;
+          renderProjects();
+          renderSessions();
+          renderChat();
+          const running = response.session.status === "running" || Boolean(response.run?.running);
+          if (running) {
+            setTimeout(tick, 1200);
+            return;
+          }
+          state.chatPolling = false;
+          onChatSettled(response);
+          return;
+        }
+      } catch (error) {
+        // Retry once more; network/local model hiccups should not kill the UI.
+      }
+      setTimeout(tick, 1500);
+    };
+    tick();
+  }
+
+  function onChatSettled(response) {
+    const session = response.session;
+    if (!session) return;
+    if (session.status === "completed") {
+      toast("手册编写完成，交付包已生成", "success", "任务完成");
+      if (session.output_zip && !state.chatAutoSaveDone) {
+        state.chatAutoSaveDone = true;
+        setTimeout(() => saveDelivery(true, session.output_zip), 750);
+      }
+    } else if (session.status === "failed") {
+      toast(session.error || "请查看运行日志", "error", "任务失败");
+    }
+  }
+
   /* ------------------------------------------------------------------ run */
   function prepareRunPage(sessionName) {
     state.lastLogKey = "";
@@ -1255,9 +1505,9 @@
     }
   }
 
-  async function saveDelivery(auto = false) {
+  async function saveDelivery(auto = false, zipPath = "") {
     try {
-      const response = await call("save_delivery");
+      const response = await call("save_delivery", zipPath);
       if (response?.ok) {
         toast(`已保存到 ${response.path}`, "success", "交付包已保存");
       } else if (response?.cancelled) {
@@ -1285,10 +1535,18 @@
       if (!state.projects.some((project) => project.name === state.selectedProject)) {
         state.selectedProject = state.projects[0]?.name || "";
       }
+      if (state.chatSessionId) {
+        const current = sessionById(state.chatSessionId);
+        if (current) state.chatSession = current;
+      }
       renderProjects();
       renderSessions();
       renderAi();
       renderHeaderRun();
+      if (state.page === "chat") {
+        renderChat();
+        if (state.chatSession?.status === "running") startChatPolling();
+      }
       if (state.page === "run" && state.run) renderRunSnapshot(state.run);
       if (!silent) toast("工作台已刷新", "success");
     } catch (error) {
@@ -1411,6 +1669,9 @@
     });
     $("#run-chip")?.addEventListener("click", () => showPage("run"));
     $("#refresh-btn")?.addEventListener("click", () => refreshData(false));
+    $("#new-session-btn")?.addEventListener("click", createChatSession);
+    $("#empty-new-session-btn")?.addEventListener("click", createChatSession);
+    $("#chat-new-btn")?.addEventListener("click", createChatSession);
     $("#add-project-btn")?.addEventListener("click", addProject);
     $("#empty-add-project-btn")?.addEventListener("click", addProject);
     $("#project-list")?.addEventListener("click", (event) => {
@@ -1428,16 +1689,52 @@
       const project = currentProject();
       if (project?.path) openPath(project.path);
     });
+    $("#chat-send-btn")?.addEventListener("click", sendChat);
+    $("#chat-input")?.addEventListener("input", autoResizeChatInput);
+    $("#chat-input")?.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && !event.shiftKey) {
+        event.preventDefault();
+        sendChat();
+      }
+    });
+    $$("[data-chat-suggestion]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const input = $("#chat-input");
+        if (!input) return;
+        input.value = button.dataset.chatSuggestion || "";
+        autoResizeChatInput();
+        input.focus();
+      });
+    });
+    $("#chat-back-btn")?.addEventListener("click", () => {
+      showPage("sessions");
+      refreshData(true);
+    });
+    $("#chat-advanced-btn")?.addEventListener("click", () => {
+      if (state.chatSession) openTask(state.chatSession);
+    });
+    $("#chat-save-btn")?.addEventListener("click", () => saveDelivery(false, state.chatSession?.output_zip || ""));
+    $("#chat-run-detail")?.addEventListener("click", () => {
+      showPage("run");
+      if (state.run) renderRunSnapshot(state.run);
+    });
     $("#session-body")?.addEventListener("click", (event) => {
       const button = event.target.closest("[data-action]");
-      if (!button) return;
-      handleSessionAction(button.dataset.action, button.dataset.id);
+      if (button) {
+        handleSessionAction(button.dataset.action, button.dataset.id);
+        return;
+      }
+      const row = event.target.closest("tr[data-id]");
+      if (row) {
+        const session = sessionById(row.dataset.id);
+        if (session) openChat(session);
+      }
     });
     $("#session-body")?.addEventListener("dblclick", (event) => {
       const row = event.target.closest("tr[data-id]");
       if (!row) return;
       const session = sessionById(row.dataset.id);
-      if (session) openTask(session);
+      if (session) openChat(session);
     });
     $$("[data-pick]").forEach((button) => {
       button.addEventListener("click", () => pickPath(button.dataset.pick));

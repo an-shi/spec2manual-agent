@@ -12,6 +12,13 @@ from spec2manual.paths import app_home
 from spec2manual.utils import atomic_write_json, ensure_dir, utc_now_iso
 
 
+class ChatMessage(BaseModel):
+    role: str = "assistant"
+    content: str = ""
+    kind: str = "message"
+    created_at: str = Field(default_factory=utc_now_iso)
+
+
 class SessionRecord(BaseModel):
     id: str = Field(default_factory=lambda: uuid.uuid4().hex[:12])
     name: str = "未命名会话"
@@ -34,6 +41,7 @@ class SessionRecord(BaseModel):
     output_zip: str = ""
     status: str = "idle"
     error: str = ""
+    messages: list[ChatMessage] = Field(default_factory=list)
     created_at: str = Field(default_factory=utc_now_iso)
     updated_at: str = Field(default_factory=utc_now_iso)
 

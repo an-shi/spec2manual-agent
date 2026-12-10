@@ -29,6 +29,7 @@
     <symbol id="i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="7.5" ry="3"/><path d="M4.5 5.5v6c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3v-6M4.5 11.5v6c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3v-6"/></symbol>
     <symbol id="i-browser" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M3.5 9h17M7 6.7h.01M9.5 6.7h.01"/></symbol>
     <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M7 9l3 3-3 3M12.5 15H17"/></symbol>
+    <symbol id="i-message" viewBox="0 0 24 24"><path d="M4.5 5.5h15a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5H9l-4.5 3v-3A1.5 1.5 0 0 1 3 15V7a1.5 1.5 0 0 1 1.5-1.5z"/><path d="M7 10h10M7 13h6"/></symbol>
     <symbol id="i-save" viewBox="0 0 24 24"><path d="M5 4.5h11l3.5 3.5v11a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5V6A1.5 1.5 0 0 1 5 4.5z"/><path d="M8 4.5V10h7V4.5M8 20v-5.5h8V20"/></symbol>
     <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4.5h5.5V10M19 5l-8 8M18 14v5a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19V7.5A1.5 1.5 0 0 1 5 6h5"/></symbol>
     <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5.2l3.5 2"/></symbol>
@@ -117,7 +118,7 @@
           <button class="icon-btn" id="refresh-btn" title="刷新">
             <svg class="icon"><use href="#i-refresh"/></svg>
           </button>
-          <button class="btn btn-primary" data-page="task">
+          <button class="btn btn-primary" id="new-session-btn" type="button">
             <svg class="icon"><use href="#i-plus"/></svg>
             <span>新建会话</span>
           </button>
@@ -200,8 +201,83 @@
                 </div>
                 <h3 id="session-empty-title">这个项目还没有会话</h3>
                 <p id="session-empty-text">从「新建会话」开始。支持 PRD + 网址、PRD + 源码、仅源码和桌面程序。</p>
-                <button class="btn btn-primary" data-page="task">新建第一个会话</button>
+                <button class="btn btn-primary" id="empty-new-session-btn" type="button">新建第一个会话</button>
               </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="page" id="page-chat">
+          <div class="chat-shell">
+            <div class="chat-top">
+              <div class="chat-top-copy">
+                <p class="eyebrow" id="chat-eyebrow">PROJECT / SESSION</p>
+                <h2 id="chat-title">新会话</h2>
+                <p class="page-subtitle" id="chat-subtitle">告诉 Agent 你想在当前项目里完成什么</p>
+              </div>
+              <div class="chat-actions">
+                <span class="chat-status" id="chat-status">待开始</span>
+                <button class="btn btn-sm" id="chat-new-btn" type="button">
+                  <svg class="icon"><use href="#i-plus"/></svg>
+                  <span>新建会话</span>
+                </button>
+                <button class="btn btn-sm" id="chat-advanced-btn" type="button">
+                  <svg class="icon"><use href="#i-settings"/></svg>
+                  <span>高级配置</span>
+                </button>
+                <button class="btn btn-sm" id="chat-back-btn" type="button">返回项目</button>
+                <button class="btn btn-primary btn-sm" id="chat-save-btn" type="button" disabled>
+                  <svg class="icon"><use href="#i-save"/></svg>
+                  <span>保存交付包</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="chat-body">
+              <div class="chat-empty" id="chat-empty">
+                <div class="chat-orb"><svg class="icon"><use href="#i-spark"/></svg></div>
+                <h2>你想让我们在 <span id="chat-project-name">当前项目</span> 中构建什么？</h2>
+                <p>告诉我需求文档路径，或者直接描述这次要生成的手册。我会先检查当前工作区，再决定开始或向你提问。</p>
+                <div class="chat-suggestions">
+                  <button type="button" class="chat-suggestion" data-chat-suggestion="需求文档是 docs/PRD.md，当前工作区是源码，现在开始手册编写工作">
+                    需求文档是 docs/PRD.md，当前工作区是源码，开始编写手册
+                  </button>
+                  <button type="button" class="chat-suggestion" data-chat-suggestion="当前工作区只有源码，没有需求文档，请基于源码结构开始生成手册">
+                    当前工作区只有源码，请基于源码结构开始
+                  </button>
+                </div>
+              </div>
+              <div class="chat-messages" id="chat-messages"></div>
+              <div class="chat-typing hidden" id="chat-typing">
+                <span class="typing-avatar"><svg class="icon"><use href="#i-spark"/></svg></span>
+                <span class="typing-dots"><i></i><i></i><i></i></span>
+                <span>Agent 正在分析工作区…</span>
+              </div>
+            </div>
+
+            <div class="chat-composer-wrap">
+              <div class="chat-run-strip hidden" id="chat-run-strip">
+                <span class="pulse" id="chat-run-pulse"></span>
+                <span id="chat-run-stage">任务运行中…</span>
+                <button type="button" class="link-btn" id="chat-run-detail">查看运行日志 <svg class="icon"><use href="#i-arrow"/></svg></button>
+              </div>
+              <div class="chat-composer">
+                <textarea id="chat-input" rows="1" placeholder="输入需求文档路径，或直接描述要做什么…"></textarea>
+                <div class="chat-composer-foot">
+                  <div class="chat-context" title="当前项目工作区">
+                    <svg class="icon"><use href="#i-folder"/></svg>
+                    <span id="chat-project-path">—</span>
+                  </div>
+                  <div class="chat-send-actions">
+                    <span class="hint">Enter 发送 · Shift+Enter 换行</span>
+                    <button class="btn btn-primary" id="chat-send-btn" type="button">
+                      <span>发送</span>
+                      <svg class="icon"><use href="#i-arrow"/></svg>
+                    </button>
+                  </div>
+                </div>
+              </div>
+              <p class="chat-disclaimer">Agent 会读取当前项目文件夹；信息不足时会先向你提问，不会静默开始。</p>
             </div>
           </div>
         </section>

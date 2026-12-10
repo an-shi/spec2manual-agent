@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from spec2manual.gui.chat import IntakeDecision, workspace_snapshot
 from spec2manual.gui.sessions import SessionRecord, SessionStore
 from spec2manual.gui.webui import DesktopApi
 
@@ -119,6 +120,57 @@ def test_legacy_sessions_are_grouped_into_projects(tmp_path: Path, monkeypatch) 
     assert [project["name"] for project in state["projects"]] == ["LegacyApp"]
     assert state["projects"][0]["path"] == str(project_dir)
     assert state["projects"][0]["session_count"] == 1
+
+
+def test_chat_session_and_start_flow(tmp_path: Path, monkeypatch) -> None:
+    api = _api(tmp_path, monkeypatch)
+    workspace = tmp_path / "workspace" / "DemoApp"
+    (workspace / "docs").mkdir(parents=True)
+    (workspace / "docs" / "PRD.md").write_text("# Demo\n", encoding="utf-8")
+    (workspace / "app.py").write_text("print('demo')\n", encoding="utf-8")
+    api.add_project(str(workspace))
+
+    created = api.create_session("DemoApp")
+    assert created["ok"] is True
+    session = created["session"]
+    assert session["source_dir"] == str(workspace)
+    assert session["messages"] == []
+
+    monkeypatch.setattr(api, "_ai_ready", lambda: True)
+    snapshot = workspace_snapshot(workspace)
+    monkeypatch.setattr(
+        api,
+        "_chat_decision",
+        lambda _session, _workspace, _text: (
+            IntakeDecision(action="start", message="开始生成手册。", prd="docs/PRD.md"),
+            snapshot,
+        ),
+    )
+    started: list[str] = []
+    monkeypatch.setattr(api, "run_session", lambda session_id: started.append(session_id) or {"ok": True})
+
+    response = api.send_message(session["id"], "需求文档是 docs/PRD.md，当前工作区是源码，开始编写手册")
+    assert response["ok"] is True
+    assert response["started"] is True
+    assert started == [session["id"]]
+    chat = api.get_session_chat(session["id"])["session"]
+    assert chat["name"] == "PRD"
+    assert chat["prd"] == str(workspace / "docs" / "PRD.md")
+    assert [message["role"] for message in chat["messages"]] == ["user", "assistant"]
+
+
+def test_chat_without_ai_asks_for_configuration(tmp_path: Path, monkeypatch) -> None:
+    api = _api(tmp_path, monkeypatch)
+    workspace = tmp_path / "workspace" / "DemoApp"
+    workspace.mkdir(parents=True)
+    api.add_project(str(workspace))
+    session = api.create_session("DemoApp")["session"]
+
+    response = api.send_message(session["id"], "开始编写手册")
+    assert response["ok"] is True
+    messages = response["session"]["messages"]
+    assert messages[-1]["role"] == "assistant"
+    assert "配置" in messages[-1]["content"]
 
 
 def test_settings_roundtrip(tmp_path: Path, monkeypatch) -> None:
